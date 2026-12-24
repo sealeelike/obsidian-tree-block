@@ -1,6 +1,6 @@
 # Tree Block
 
-Render indented text, Markdown outlines, and ASCII/Unicode trees in code blocks as collapsible directory trees.
+Render indented text, Markdown outlines, and pasted `tree` output as collapsible directory trees inside Obsidian code blocks.
 
 ## Screenshots
 
@@ -8,21 +8,20 @@ Render indented text, Markdown outlines, and ASCII/Unicode trees in code blocks 
 
 ## Features
 
-- Expand or collapse folders individually, all at once, or one level at a time.
-- Remember folder states per block.
-- Copy the displayed path of any entry.
-- Choose wrapped or truncated labels and customize code block language names.
-- Theme-aware styling for desktop and mobile.
+- Toggle folders individually, all at once, or one level at a time
+- Remember folder states per block
+- Copy the displayed path of any row
+- Switch between single-line truncation and line wrapping
+- Configure which code block language names invoke the renderer
+- Works on desktop and mobile using native Obsidian theme variables
 
 ## Usage
 
-Use your configured language name after the opening fence (`dir` by default). Write one entry per line, click a folder to toggle it, or use **Copy path** on any row. Paths are derived from labels; they do not create or open vault files. Clipboard access must be available for copying.
-
-View the tree in Reading view or Live Preview (move the cursor outside the code block). The examples below show supported input; put them inside a `dir` code block.
+Wrap any supported input in a `dir` code block (or any language name configured in settings). Labels are rendered as plain text; paths copied with **Copy path** come from those labels and do not touch vault files.
 
 ### Mixing formats
 
-Combine [indentation](#indentation-and-empty-folders), [Markdown outlines](#markdown-outlines) (headings, lists, tasks, quotes), and [pasted trees](#pasted-trees) (Unicode or ASCII) freely inside one block. A branch can start flush with its parent or be indented beneath it; numbers, arrows, and inline characters such as `|` and `>` stay intact in labels.
+You can mix [indentation](#indentation), [Markdown outlines](#markdown-outlines), and [pasted trees](#pasted-trees) in the same block. Branches can sit flush under a parent or be indented beneath it, and inline characters like `|` and `>` stay intact.
 
 ```dir
 # Release
@@ -36,7 +35,9 @@ Combine [indentation](#indentation-and-empty-folders), [Markdown outlines](#mark
 1. Design | API -> UI
 ```
 
-### Indentation and empty folders
+### Indentation
+
+Indent children with spaces or tabs (1 tab = 2 spaces). End a leaf with `/` to mark an empty folder.
 
 ```text
 project/
@@ -45,13 +46,11 @@ project/
   drafts/
 ```
 
-Indent a child with spaces or tabs (one tab counts as two spaces). Align siblings. Multiple roots are fine; blank lines are ignored. Any parent is a folder. A trailing `/` marks an empty folder even when it has no children.
-
 ### Markdown outlines
 
-Use the following examples inside the fence. Labels are plain text, not rendered Markdown.
+#### Bullets
 
-**Bullets** — `-`, `*` and `+` followed by whitespace are removed. Indentation sets the nesting.
+Leading `-`, `*`, and `+` markers are stripped; indentation sets nesting.
 
 ```text
 - Notes
@@ -59,7 +58,9 @@ Use the following examples inside the fence. Labels are plain text, not rendered
   + References
 ```
 
-**Tasks** — checkbox state stays visible as text, not a clickable control.
+#### Tasks
+
+Checkboxes stay visible as text.
 
 ```text
 - Release
@@ -67,7 +68,9 @@ Use the following examples inside the fence. Labels are plain text, not rendered
   * [ ] Publish
 ```
 
-**Ordered lists** — keep the entire label, including numbers, letters and punctuation. Indent to nest; changing numbering alone doesn't change depth.
+#### Ordered lists
+
+Numbering stays part of the label; indent to nest.
 
 ```text
 1. Fundamental [p2]
@@ -75,7 +78,9 @@ Use the following examples inside the fence. Labels are plain text, not rendered
 2) Examples
 ```
 
-**Headings** — use `#` through `######` followed by a space. At the same indentation, body lines and deeper headings belong to the current section until another heading of equal or higher rank.
+#### Headings
+
+`#` through `######` set section hierarchy. Lines at the same margin stay under the current heading until the next heading of equal or higher rank.
 
 ```text
 # Design
@@ -85,7 +90,9 @@ Overview
 Endpoints
 ```
 
-**Blockquotes** — leading `>` markers add quote levels. Both `>>` and `> >` work. A quote aligned with a list item is its sibling; indent before the first `>` to put the quote inside that item.
+#### Blockquotes
+
+Each leading `>` adds a level (`>>` and `> >` both work). Quotes at the same margin as a list item are siblings; indent before `>` to nest inside the item.
 
 ```text
 > Decision
@@ -96,9 +103,9 @@ Endpoints
 
 ### Pasted trees
 
-Keep the guides and spacing. A plain line immediately above the branches becomes their root. Without that line, the first branches are separate roots. Guide-only lines and a trailing English `tree` directory/file count are ignored.
+Paste output from `tree` directly. A plain line above the first branch becomes the root; guide-only lines and trailing summary counts are ignored.
 
-**Unicode** — use `├──`, `└──` and `│`.
+#### Unicode
 
 ```text
 project
@@ -107,7 +114,7 @@ project
 └── README.md
 ```
 
-**ASCII** — use `|--`, `\--`, `+--`, `` `-- `` or `---` with `|` or spaces as guides.
+#### ASCII
 
 ```text
 project
@@ -119,10 +126,10 @@ project
 
 ## Settings
 
-- **Default folder state:** **All collapsed** (default) or **All expanded**. A block's saved state takes precedence.
-- **Long line overflow:** **Truncate (hide overflow)** (default) keeps each label on one line with an ellipsis. Hover to see the full label, or select **Wrap lines**. Changes apply immediately.
-- **Show global buttons** and **Show level buttons:** both enabled by default. Show or hide the header controls for all folders or one level at a time.
-- **Code block language names:** `dir` by default. Enter comma-separated names, for example `dir, tree, dirtree`. Use lowercase letters, digits, `_` or `-` in fences. An empty setting resets to `dir`.
+- **Default folder state:** `All collapsed` (default) or `All expanded`. Saved per-block state takes precedence.
+- **Long line overflow:** `Truncate (hide overflow)` (default, full text on hover) or `Wrap lines`.
+- **Show global buttons / Show level buttons:** Both enabled by default; toggle the header controls independently.
+- **Code block language names:** Comma-separated fence names, `dir` by default (e.g. `dir, tree, dirtree`).
 
 ## Installation
 
