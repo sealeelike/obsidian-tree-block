@@ -1,0 +1,273 @@
+.tb-root {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l, 12px);
+  color: var(--text-normal);
+  background: var(--background-primary);
+  font: 0.94em/1.5 var(--font-interface);
+  white-space: normal;
+  overflow-anchor: none;
+}
+
+.tb-root .tb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--size-4-1, 4px) var(--size-4-2, 10px);
+  padding: var(--size-4-2, 7px) var(--size-4-2, 10px) var(--size-4-2, 7px) var(--size-4-4, 15px);
+  border-bottom: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l, 11px) var(--radius-l, 11px) 0 0;
+  background: var(--background-secondary);
+}
+
+/* Leave room for Obsidian's edit-block button in Live Preview. */
+.markdown-source-view .tb-root .tb-header {
+  padding-inline-end: calc(var(--size-4-8, 32px) + var(--size-4-2, 10px));
+}
+
+.tb-root .tb-title {
+  min-height: var(--size-4-7, 28px);
+  display: flex;
+  align-items: center;
+  font-size: 0.94em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tb-root :is(.tb-tools, .tb-tool-group) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-2-1, 2px);
+}
+
+.tb-root button:is(.tb-tool, .tb-copy, .tb-entry) {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-s, 6px);
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.tb-root button:is(.tb-tool, .tb-copy) {
+  justify-content: center;
+  flex: none;
+  width: var(--size-4-7, 28px);
+  height: var(--size-4-7, 28px);
+  color: var(--text-muted);
+  transition: background-color 100ms ease, color 100ms ease, opacity 100ms ease;
+}
+
+.tb-root .tb-tool-group:not([hidden]) + .tb-level-tools {
+  margin-inline-start: var(--size-4-2, 8px);
+  position: relative;
+}
+
+.tb-root .tb-tool-group:not([hidden]) + .tb-level-tools::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--size-2-3, 6px));
+  height: var(--icon-size, 14px);
+  border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.tb-root button.tb-tool:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.tb-root button:is(.tb-tool, .tb-copy):enabled:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.tb-root button:is(.tb-tool, .tb-copy):enabled:active {
+  background: var(--background-modifier-active-hover);
+  color: var(--text-accent);
+}
+
+.tb-root button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.tb-root .tb-body {
+  container-type: inline-size;
+  padding: var(--size-4-2, 7px);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.tb-root .tb-children {
+  margin-inline-start: 14px;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.tb-root .tb-tools[hidden],
+.tb-root .tb-tool-group[hidden],
+.tb-root .tb-children[hidden] {
+  display: none;
+}
+
+.tb-root .tb-row {
+  display: flex;
+  align-items: flex-start;
+  min-width: 15em;
+  border-radius: var(--radius-m, 7px);
+  transition: background-color 100ms ease;
+}
+
+.tb-root .tb-row:is(:hover, :focus-within) {
+  background: var(--background-modifier-hover);
+}
+
+.tb-root .tb-row .tb-entry {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--size-2-3, 6px);
+  padding: var(--size-2-3, 6px);
+  text-align: start;
+  white-space: normal;
+}
+
+.tb-root .tb-row .tb-folder {
+  font-weight: 550;
+}
+
+.tb-root :is(.tb-chevron, .tb-file, .tb-directory, .tb-symbol) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 1.5em;
+  width: var(--icon-size, 16px);
+  color: var(--text-muted);
+}
+
+.tb-root .tb-symbol {
+  color: inherit;
+}
+
+.tb-root .tb-directory {
+  color: var(--text-accent);
+}
+
+.tb-root svg.svg-icon {
+  width: var(--icon-size, 16px);
+  height: var(--icon-size, 16px);
+  stroke-width: var(--icon-stroke, 1.8);
+}
+
+.tb-root .tb-tool svg.svg-icon {
+  width: var(--icon-size, 17px);
+  height: var(--icon-size, 17px);
+}
+
+.tb-root .tb-chevron svg {
+  width: calc(var(--icon-size, 16px) - var(--size-2-1, 2px));
+  height: calc(var(--icon-size, 16px) - var(--size-2-1, 2px));
+  transition: transform 120ms ease;
+}
+
+.tb-root [aria-expanded="true"] .tb-chevron svg {
+  transform: rotate(90deg);
+}
+
+.tb-root .tb-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tb-root.tb-overflow-truncate .tb-row {
+  min-width: 0;
+}
+
+.tb-root.tb-overflow-truncate .tb-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tb-root .tb-badge {
+  flex: none;
+  margin: 0.12em 0 0 var(--size-2-1, 2px);
+  padding: 0 var(--size-4-2, 7px);
+  border-radius: var(--radius-l, 10px);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+  white-space: nowrap;
+}
+
+/* The copy control always participates in layout, even when transparent. */
+.tb-root .tb-row button.tb-copy {
+  margin: var(--size-2-2, 3px) var(--size-4-1, 4px);
+  font-size: 0.85em;
+}
+
+.tb-root .tb-copy-label {
+  display: none;
+}
+
+@container (min-width: 34rem) {
+  .tb-root .tb-row {
+    min-width: 20em;
+  }
+
+  .tb-root .tb-row button.tb-copy {
+    width: auto;
+    padding: 0 var(--size-4-2, 7px);
+    gap: var(--size-2-2, 5px);
+    white-space: nowrap;
+  }
+
+  .tb-root .tb-copy-label {
+    display: inline;
+  }
+}
+
+@media (hover: hover) {
+  .tb-root .tb-row:not(:hover, :focus-within) .tb-copy:not([data-result]) {
+    opacity: 0;
+  }
+}
+
+.tb-root .tb-row button.tb-copy[data-result="success"] {
+  color: var(--text-success);
+}
+
+.tb-root .tb-row button.tb-copy[data-result="error"] {
+  color: var(--text-error);
+}
+
+.tb-root .tb-empty {
+  padding: var(--size-4-3, 12px);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-root .tb-row, .tb-root .tb-chevron svg, .tb-root button:is(.tb-tool, .tb-copy) {
+    transition: none;
+  }
+}
