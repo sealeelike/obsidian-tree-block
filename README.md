@@ -21,7 +21,7 @@ Put any supported input inside a `dir` code block (customizable in settings).
 
 ### Flexible syntax
 
-Works with [indentation](#indentation), [Markdown outlines](#markdown-outlines), and [pasted trees](#pasted-trees), on their own or combined in one block. Inline symbols like `|` and `>` stay intact.
+Works with [indentation](#indentation), [Markdown outlines](#markdown-outlines), and [pasted trees](#pasted-trees), on their own or combined in one block.
 
 ```dir
 # Release
