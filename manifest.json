@@ -1,7 +1,7 @@
 {
   "id": "tree-block",
   "name": "Tree Block",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.0.0",
   "description": "Render indented text, Markdown outlines, and ASCII/Unicode trees in code blocks as collapsible directory trees.",
   "author": "Sea Lee",
