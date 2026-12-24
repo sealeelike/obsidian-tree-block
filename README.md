@@ -126,15 +126,8 @@ A heading can contain text, lists, quotes or pasted trees. A branch can start fl
 
 ## Installation
 
-### Manual installation
-
-1. Once a release is available, download `manifest.json`, `main.js`, and `styles.css` from the [Releases page](https://github.com/sealeelike/obsidian-tree-block/releases). Until then, use those three files from this repository.
-2. Create a `tree-block` folder inside your vault's `.obsidian/plugins/` directory and place the three files there.
-3. Reload Obsidian and enable **Tree Block** under **Settings → Community plugins**. Enable community plugins if needed.
-
-### Community plugins (after approval)
-
-Tree Block has not yet been submitted to the community plugin directory. Once approved, you will be able to search for **Tree Block** under **Settings → Community plugins → Browse**, install it, and enable it.
+1. Search **Tree Block** in **Settings → Community plugins → Browse**, install and enable.
+2. Or manually copy `manifest.json`, `main.js`, and `styles.css` from [Releases](https://github.com/sealeelike/obsidian-tree-block/releases) into `<vault>/.obsidian/plugins/tree-block/`, then enable it in **Settings → Community plugins**.
 
 ## License
 
