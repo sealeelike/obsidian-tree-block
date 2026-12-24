@@ -2,9 +2,9 @@
 
 Render indented text, Markdown outlines, and pasted `tree` output as collapsible directory trees inside Obsidian code blocks.
 
-## Screenshots
-
-<!-- TODO: Add screenshots here -->
+| Source | Rendered |
+| --- | --- |
+| ![Source code block](assets/source.png) | ![Rendered directory tree](assets/rendered.png) |
 
 ## Features
 
