@@ -19,9 +19,9 @@ Render indented text, Markdown outlines, and pasted `tree` output as collapsible
 
 Put any supported input inside a `dir` code block (customizable in settings).
 
-### Mixing formats
+### Flexible syntax
 
-You can mix [indentation](#indentation), [Markdown outlines](#markdown-outlines), and [pasted trees](#pasted-trees) in the same block. Branches can sit flush under a parent or be indented beneath it, and inline characters like `|` and `>` stay intact.
+Works with [indentation](#indentation), [Markdown outlines](#markdown-outlines), and [pasted trees](#pasted-trees), on their own or combined in one block. Inline symbols like `|` and `>` stay intact.
 
 ```dir
 # Release
