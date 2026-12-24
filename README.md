@@ -17,7 +17,7 @@ Render indented text, Markdown outlines, and pasted `tree` output as collapsible
 
 ## Usage
 
-Wrap any supported input in a `dir` code block (or any language name configured in settings). Labels are rendered as plain text; paths copied with **Copy path** come from those labels and do not touch vault files.
+Put any supported input inside a `dir` code block (customizable in settings).
 
 ### Mixing formats
 
