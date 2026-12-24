@@ -20,9 +20,25 @@ Use your configured language name after the opening fence (`dir` by default). Wr
 
 View the tree in Reading view or Live Preview (move the cursor outside the code block). The examples below show supported input; put them inside a `dir` code block.
 
-### Indentation and empty folders
+### Mixing formats
+
+Combine [indentation](#indentation-and-empty-folders), [Markdown outlines](#markdown-outlines) (headings, lists, tasks, quotes), and [pasted trees](#pasted-trees) (Unicode or ASCII) freely inside one block. A branch can start flush with its parent or be indented beneath it; numbers, arrows, and inline characters such as `|` and `>` stay intact in labels.
 
 ```dir
+# Release
+- Sources
+  |-- app
+  |   └── main.js
+  \-- docs/
+- [ ] Publish
+  > Check links
+## Notes
+1. Design | API -> UI
+```
+
+### Indentation and empty folders
+
+```text
 project/
   src
     main.js
@@ -99,22 +115,6 @@ project
 |   \-- main.js
 +-- docs/
 --- README.md
-```
-
-### Mixing formats
-
-A heading can contain text, lists, quotes or pasted trees. A branch can start flush with its parent or be indented beneath it. Keep sibling connectors aligned. Numbers, arrows and inline characters such as `|` and `>` remain part of the label.
-
-```text
-# Release
-- Sources
-  |-- app
-  |   └── main.js
-  \-- docs/
-- [ ] Publish
-  > Check links
-## Notes
-1. Design | API -> UI
 ```
 
 ## Settings
