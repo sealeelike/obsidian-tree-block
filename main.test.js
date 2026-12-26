@@ -475,8 +475,8 @@ class TestElement {
       ...(child.closest(selector) === child ? [child] : []), ...child.querySelectorAll(selector)
     ]);
   }
-  fire(type) {
-    const event = { target: this, stopped: false, prevented: false,
+  fire(type, properties = {}) {
+    const event = { target: this, stopped: false, prevented: false, ...properties,
       stopPropagation() { this.stopped = true; }, preventDefault() { this.prevented = true; } };
     for (let el = this; el && !event.stopped; el = el.parentElement) {
       for (const handler of el.listeners[type] || []) handler(event);
@@ -501,7 +501,7 @@ test("block delegation preserves nested clicks, copy, all level actions, saved s
   const groups = root.querySelectorAll(".tb-tool-group");
   const state = () => folders.map(folder => folder.getAttribute("aria-expanded"));
   assert.deepEqual(state(), ["false", "false", "false"]);
-  assert.equal(Object.values(root.listeners).flat().length, 3);
+  assert.equal(Object.values(root.listeners).flat().length, 4);
   for (const control of [...folders, ...tools, ...root.querySelectorAll(".tb-copy")]) {
     assert.equal(Object.values(control.listeners).flat().length, 0);
   }
@@ -689,6 +689,80 @@ const design = `Design Concepts
       Modularity
   Quality control
     Reviews`;
+
+test("ArrowRight and ArrowLeft match step buttons, including collapse-all at -1", () => {
+  const keyboard = tree(design), buttons = tree(design);
+  const root = keyboard.el.children[0];
+  for (const [key, action] of [["ArrowRight", "Next step"], ["ArrowLeft", "Previous step"]]) {
+    for (let i = 0; i < keyboard.folders.length; i++) {
+      const event = root.fire("keydown", { key });
+      buttons.click(action);
+      assert.equal(event.prevented, true);
+      assert.equal(event.stopped, true);
+      assert.deepEqual(keyboard.open(), buttons.open());
+      assert.deepEqual(keyboard.saves, buttons.saves);
+    }
+  }
+  assert.deepEqual(keyboard.open(), []);
+});
+
+test("boundary arrows are consumed without changing folds or saving", () => {
+  for (const source of [design, "", "file"]) {
+    for (const key of ["ArrowLeft", "ArrowRight"]) {
+      const current = tree(source);
+      if (key === "ArrowRight" && current.folders.length) current.click("Expand all");
+      const before = current.open(), saves = current.saves.length;
+      const event = current.el.children[0].fire("keydown", { key });
+      assert.equal(event.prevented, true);
+      assert.equal(event.stopped, true);
+      assert.deepEqual(current.open(), before);
+      assert.equal(current.saves.length, saves);
+    }
+  }
+});
+
+test("modified arrows and unrelated keys are ignored", () => {
+  const current = tree(design);
+  current.click("Next step");
+  const before = current.open(), saves = current.saves.length;
+  for (const key of ["ArrowLeft", "ArrowRight"]) {
+    for (const modifier of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) {
+      const event = current.el.children[0].fire("keydown", { key, [modifier]: true });
+      assert.equal(event.prevented, false);
+      assert.equal(event.stopped, false);
+    }
+  }
+  const event = current.el.children[0].fire("keydown", { key: "ArrowDown" });
+  assert.equal(event.prevented, false);
+  assert.equal(event.stopped, false);
+  assert.deepEqual(current.open(), before);
+  assert.equal(current.saves.length, saves);
+});
+
+test("button and row clicks focus root without scrolling while preserving text selection", () => {
+  const { el, folders, tools } = tree(design);
+  const root = el.children[0], focused = [];
+  root.focus = options => focused.push(options);
+  assert.equal(root.tabIndex, -1);
+  const button = folders[0].children[0];
+  const row = root.querySelectorAll(".tb-entry").find(entry => entry.tagName !== "button");
+  for (const target of [button, row, tools["Previous step"]]) {
+    for (const type of ["pointerdown", "mousedown", "click"]) {
+      const before = focused.length;
+      const event = target.fire(type);
+      assert.equal(event.stopped, true);
+      assert.equal(event.prevented, type === "mousedown" && target !== row);
+      assert.equal(focused.length - before, type === "click" || (type === "mousedown" && target !== row) ? 1 : 0);
+    }
+  }
+  assert.ok(focused.every(options => options.preventScroll === true && Object.keys(options).length === 1));
+  root.ownerDocument.getSelection = () => ({ toString: () => "selected text" });
+  const before = focused.length;
+  const event = row.fire("click");
+  assert.equal(event.stopped, true);
+  assert.equal(event.prevented, false);
+  assert.equal(focused.length, before);
+});
 
 test("Next step and Previous step follow Design Concepts depth-first, saving and scrolling only to active rows", () => {
   const { folders, tools, click, open, saves, apply } = tree(design);

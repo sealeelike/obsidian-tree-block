@@ -11,6 +11,14 @@
   overflow-anchor: none;
 }
 
+.tb-root:focus {
+  outline: none;
+}
+
+.tb-root:focus-within {
+  border-color: var(--background-modifier-border-focus, var(--interactive-accent));
+}
+
 .tb-root .tb-header {
   display: flex;
   align-items: center;

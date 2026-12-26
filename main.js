@@ -274,17 +274,29 @@ function blockKey(ctx, el, source) {
 function renderBlock(source, el, saveCollapsed) {
   el.replaceChildren();
   const root = append(el, "div", "tb-root");
+  root.tabIndex = -1;
   const actions = new WeakMap();
-  // Three listeners per block, including Live Preview cursor suppression.
   for (const type of ["pointerdown", "mousedown", "click"]) {
     root.addEventListener(type, event => {
-      const control = event.target.closest?.("button");
-      if (!control || !actions.has(control)) return;
       event.stopPropagation();
-      if (type === "mousedown") event.preventDefault();
-      if (type === "click" && !control.disabled) actions.get(control)();
+      const control = event.target.closest?.("button");
+      if (actions.has(control)) {
+        if (type === "mousedown") event.preventDefault();
+        if (type === "mousedown" || type === "click") root.focus?.({ preventScroll: true });
+        if (type === "click" && !control.disabled) actions.get(control)();
+      } else if (type === "click" && !root.ownerDocument.getSelection?.()?.toString()) {
+        root.focus?.({ preventScroll: true });
+      }
     });
   }
+  root.addEventListener("keydown", event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = event.key === "ArrowRight" ? steps.next : steps.previous;
+    if (target !== null) step(target);
+  });
   const header = append(root, "div", "tb-header");
   append(header, "span", "tb-title", "Directory tree");
   const tools = append(header, "div", "tb-tools");

@@ -17,6 +17,7 @@ I sometimes ask AI to generate an overview of a topic or document.
 
 - Toggle folders individually, all at once, or one level at a time
 - Read one branch at a time with **Previous step** and **Next step**, highlighting the current branch's children
+- Click a tree block to focus it, then use ← / → to step back and forward without scrolling back to the toolbar
 - Optional rich text rendering for inline Markdown (bold, italic, inline code, strikethrough, highlight) and LaTeX math (`$...$`, `$$...$$`) in tree labels
 - Copy the displayed path of any row
 - Switch between single-line truncation and line wrapping
