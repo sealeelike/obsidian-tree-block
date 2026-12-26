@@ -7,8 +7,8 @@ const path = require("node:path");
 const main = fs.readFileSync(path.join(__dirname, "main.js"), "utf8");
 const notices = [];
 const load = new Function("require", "module",
-  `${main}\nreturn { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, stepTargets, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin: module.exports };`);
-const { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, stepTargets, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin } = load(() => ({
+  `${main}\nreturn { renderLabel, DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, stepTargets, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin: module.exports };`);
+const { renderLabel, DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, stepTargets, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin } = load(() => ({
   debounce(callback, delay) {
     let timer;
     const debounced = () => {
@@ -185,6 +185,95 @@ test("SOE203-style plain root wraps exactly 136 descendants with original labels
   check(lines.join("\n"), expected);
 });
 
+test("inline labels safely render basic and nested Markdown", () => {
+  const cases = [
+    ["**a**", "a", ["strong"]], ["__a__", "a", ["strong"]],
+    ["*a*", "a", ["em"]], ["_a_", "a", ["em"]],
+    ["***a***", "a", ["strong", "em"]], ["___a___", "a", ["strong", "em"]],
+    ["`**literal**`", "**literal**", ["code"]],
+    ["``code with ` backtick``", "code with ` backtick", ["code"]],
+    ["~~a~~", "a", ["del"]], ["==a==", "a", ["mark"]],
+    ["**bold and *italic* and `code`**", "bold and italic and code", ["strong", "em", "code"]],
+    ["==**bold**==", "bold", ["mark", "strong"]],
+    ["**bold *italic***", "bold italic", ["strong", "em"]],
+    [String.raw`\*not italic\*`, "*not italic*", []],
+    [String.raw`\_\`\~\=\\`, "_`~=\\", []],
+    ["_italic_.", "italic.", ["em"]],
+    ["**<img src=x onerror=alert(1)>**", "<img src=x onerror=alert(1)>", ["strong"]]
+  ];
+  function tags(el) {
+    return el.children.flatMap(child => child.tagName === "#text" ? [] : [child.tagName, ...tags(child)]);
+  }
+  for (const [source, plain, expected] of cases) {
+    const el = container();
+    Object.defineProperty(el, "innerHTML", { set() { throw new Error("Unsafe HTML assignment"); } });
+    renderLabel(el, source, true);
+    assert.equal(el.textContent, plain, source);
+    assert.deepEqual(tags(el), expected, source);
+    renderLabel(el, source, false);
+    assert.equal(el.textContent, source);
+    assert.deepEqual(tags(el), []);
+  }
+  assert.doesNotMatch(main, /\.innerHTML\b|\bMarkdownRenderer\b/);
+});
+
+test("filenames, expressions, escapes and unmatched delimiters stay literal", () => {
+  for (const source of ["my_file_name.py", "foo_bar_baz.ts", "test__case.js", "__init__.py", "__main__.py",
+    "_private_.txt", "2 * 3 * 4", "*foo", "`bar", "** a**", "**a **", "~~ a~~", "==a =="]) {
+    const el = container();
+    renderLabel(el, source, true);
+    assert.equal(el.textContent, source);
+    assert.equal(el.children.every(child => child.tagName === "#text"), true, source);
+  }
+  const el = container();
+  const adversarial = "**==~~*___".repeat(100) + "x";
+  assert.doesNotThrow(() => renderLabel(el, adversarial, true));
+});
+
+test("live Markdown toggle updates labels, tooltips and copy paths without changing raw fold IDs", async () => {
+  const plugin = new TreeBlockPlugin();
+  plugin.loadData = async () => null;
+  await plugin.onload();
+  plugin.saveData = async () => {};
+  const el = container();
+  const copied = [];
+  el.ownerDocument.defaultView = { navigator: { clipboard: { writeText: async value => copied.push(value) } } };
+  plugin.process("**Parent**\n  **Child**\n    leaf", el, { sourcePath: "test.md", addChild() {} });
+  const labels = el.querySelectorAll(".tb-name");
+  const folders = el.querySelectorAll(".tb-folder");
+  const copy = el.querySelectorAll(".tb-copy")[1];
+  folders[0].fire("click");
+  const saved = JSON.stringify(plugin.collapsed);
+  assert.match(saved, /\*\*Child\*\*/);
+  const state = folders.map(folder => folder.getAttribute("aria-expanded"));
+  assert.equal(labels[1].title, "Child");
+  copy.fire("click");
+  await Promise.resolve();
+  assert.equal(copied.at(-1), "Parent/Child");
+  const originalNodes = [...labels[0].children];
+  plugin.updateSettings({ showStepNext: false });
+  assert.deepEqual(labels[0].children, originalNodes, "unrelated updates do not rebuild labels");
+  assert.equal(plugin.tab.containerEl.rows.length, 0);
+  plugin.tab.display();
+  const toggle = plugin.tab.containerEl.rows.find(row => row.name === "Markdown formatting");
+  assert.equal(toggle.value, true);
+  toggle.change(false);
+  assert.equal(labels[1].title, "**Child**");
+  assert.equal(labels[1].textContent, "**Child**");
+  copy.fire("click");
+  await Promise.resolve();
+  assert.equal(copied.at(-1), "**Parent**/**Child**");
+  plugin.updateSettings({ formatMarkdown: true, lineOverflow: "wrap" });
+  assert.equal(labels[1].textContent, "Child");
+  assert.equal(labels[1].attributes.title, undefined);
+  plugin.updateSettings({ lineOverflow: "truncate" });
+  assert.equal(labels[1].title, "Child");
+  assert.equal(JSON.stringify(plugin.collapsed), saved);
+  assert.deepEqual(folders.map(folder => folder.getAttribute("aria-expanded")), state);
+  assert.deepEqual(el.querySelectorAll(".tb-name"), labels);
+  await plugin.onunload();
+});
+
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 test("debounced saves coalesce immediate state and serialize snapshots through unload flush", async () => {
@@ -256,13 +345,16 @@ class TestElement {
       }
     };
   }
-  appendChild(child) { child.parentElement = this; this.children.push(child); }
+  get textContent() { return (this._text || "") + this.children.map(child => child.textContent).join(""); }
+  set textContent(value) { this.replaceChildren(); this._text = value; }
+  appendChild(child) { child.parentElement = this; this.children.push(child); return child; }
   prepend(child) {
     this.children = this.children.filter(item => item !== child);
     child.parentElement = this;
     this.children.unshift(child);
   }
   replaceChildren(...children) {
+    this._text = "";
     for (const child of this.children) child.parentElement = null;
     this.children = [];
     for (const child of children) this.appendChild(child);
@@ -293,6 +385,7 @@ class TestElement {
 test("block delegation preserves nested clicks, copy, all level actions, saved state and mounted tools", async () => {
   const copied = [];
   const doc = { createElement: tag => new TestElement(doc, tag),
+    createTextNode: text => Object.assign(new TestElement(doc, "#text"), { textContent: text }),
     defaultView: { navigator: { clipboard: { writeText: async path => copied.push(path) } } } };
   const el = doc.createElement("div");
   const saves = [];
@@ -349,7 +442,8 @@ test("block delegation preserves nested clicks, copy, all level actions, saved s
 });
 
 function container() {
-  const doc = { createElement: tag => new TestElement(doc, tag) };
+  const doc = { createElement: tag => new TestElement(doc, tag),
+    createTextNode: text => Object.assign(new TestElement(doc, "#text"), { textContent: text }) };
   return doc.createElement("div");
 }
 
@@ -662,7 +756,7 @@ test("settings tab toggles refresh every mounted toolbar, retain button choices 
   row("Level buttons").change(true);
   checkVisible(titles);
   assert.deepEqual(tab.containerEl.rows.filter(item => item.change).map(item => item.name), [
-    "Global buttons", ...titles.slice(0, 2), "Level buttons", ...titles.slice(2, 4), "Step buttons", ...titles.slice(4)
+    "Markdown formatting", "Global buttons", ...titles.slice(0, 2), "Level buttons", ...titles.slice(2, 4), "Step buttons", ...titles.slice(4)
   ]);
   assert.equal(tab.containerEl.groups.length, 3);
   const icons = ["unfold-vertical", "fold-vertical", "square-plus", "square-minus", "step-back", "step-forward"];

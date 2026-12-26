@@ -5,6 +5,7 @@ const {
 const DEFAULT_SETTINGS = {
   defaultExpanded: false,
   lineOverflow: "truncate",
+  formatMarkdown: true,
   showGlobalButtons: true,
   showLevelButtons: false,
   showStepButtons: true,
@@ -108,6 +109,32 @@ function append(parent, tag, className, text) {
   return element;
 }
 
+function renderLabel(el, text, formatted, depth = 0) {
+  if (!formatted || depth >= 6) { el.textContent = text; return; }
+  const doc = el.ownerDocument;
+  el.replaceChildren();
+  const pattern = /\\([\\*_`~=])|(`+)(.*?)\2(?!`)|(?<![*_])(\*{1,3}(?!\*)|_{1,3}(?!_)|~~|==)(?=\S)(.*?\S)\4(?![*_])/g;
+  let cursor = 0;
+  for (const match of text.matchAll(pattern)) {
+    const [raw, escaped, ticks, code, marker, content] = match;
+    const start = match.index, end = start + raw.length;
+    if (marker?.[0] === "_" &&
+        (/[A-Za-z0-9_.]/.test(text[start - 1] || "") || /[A-Za-z0-9_]|^\.[A-Za-z0-9_]/.test(text.slice(end, end + 2)))) continue;
+    el.appendChild(doc.createTextNode(text.slice(cursor, start)));
+    if (escaped !== undefined) el.appendChild(doc.createTextNode(escaped));
+    else {
+      const tag = ticks ? "code" : marker[0] === "~" ? "del" : marker[0] === "=" ? "mark" : marker.length === 1 ? "em" : "strong";
+      const element = doc.createElement(tag);
+      el.appendChild(element);
+      const inner = !ticks && marker.length === 3 ? element.appendChild(doc.createElement("em")) : element;
+      if (ticks) inner.appendChild(doc.createTextNode(code));
+      else renderLabel(inner, content, true, depth + 1);
+    }
+    cursor = end;
+  }
+  el.appendChild(doc.createTextNode(text.slice(cursor)));
+}
+
 function icon(parent, className, name) {
   const span = append(parent, "span", className);
   span.setAttribute("aria-hidden", "true");
@@ -132,10 +159,10 @@ async function copyPath(doc, path) {
   }
 }
 
-function addCopyButton(row, path, actions) {
+function addCopyButton(row, getPath, actions) {
   let reset;
   const copy = button(row, "tb-copy", async () => {
-    const ok = await copyPath(row.ownerDocument, path);
+    const ok = await copyPath(row.ownerDocument, getPath());
     clearTimeout(reset);
     setIcon(symbol, ok ? "check" : "x");
     copy.title = ok ? "Copied" : "Copy failed";
@@ -252,6 +279,8 @@ function renderBlock(source, el, saveCollapsed) {
   const tools = append(header, "div", "tb-tools");
   const body = append(root, "div", "tb-body");
   const folders = [];
+  const labels = [];
+  let lastFormatted;
   let steps;
   let stepFocus = null;
   let stepAnchor = null;
@@ -315,7 +344,7 @@ function renderBlock(source, el, saveCollapsed) {
     controls.showStepNext.disabled = steps.next === null;
   }
 
-  function renderNodes(nodes, list, parent, prefix) {
+  function renderNodes(nodes, list, parent) {
     list.setAttribute("role", "list");
     const occurrences = new Map();
     let total = 0;
@@ -323,7 +352,6 @@ function renderBlock(source, el, saveCollapsed) {
       const branch = node.children.length > 0;
       const directory = branch || node.name.endsWith("/");
       const name = node.name.replace(/\/+$/, "") || "/";
-      const path = prefix + name;
       const item = append(list, "div", "tb-item");
       item.setAttribute("role", "listitem");
       const row = append(item, "div", "tb-row");
@@ -345,8 +373,14 @@ function renderBlock(source, el, saveCollapsed) {
       icon(entry, "tb-chevron", branch ? "chevron-right" : null);
       const symbol = icon(entry, directory ? "tb-directory" : "tb-file",
         branch ? null : directory ? "folder-closed" : "file");
-      append(entry, "span", "tb-name", name);
-      addCopyButton(row, path, actions);
+      const label = append(entry, "span", "tb-name");
+      const rendered = { label, name, parent };
+      labels.push(rendered);
+      addCopyButton(row, () => {
+        const parts = [];
+        for (let current = rendered; current; current = current.parent) parts.push(current.label.textContent);
+        return parts.reverse().reduce((path, part) => path ? path + (path === "/" ? "" : "/") + part : part, "");
+      }, actions);
       total++;
 
       if (branch) {
@@ -356,9 +390,9 @@ function renderBlock(source, el, saveCollapsed) {
         const occurrence = occurrences.get(name) || 0;
         occurrences.set(name, occurrence + 1);
         const id = (parent?.id || "") + JSON.stringify([name, occurrence]);
-        folder = { id, parent, depth: parent ? parent.depth + 1 : 0, row, toggle: entry, group, symbol };
+        folder = { ...rendered, id, depth: parent ? parent.depth + 1 : 0, row, toggle: entry, group, symbol };
         folders.push(folder);
-        const count = renderNodes(node.children, group, folder, path === "/" ? path : path + "/");
+        const count = renderNodes(node.children, group, folder);
         append(entry, "span", "tb-badge", `${count} ${count === 1 ? "item" : "items"}`);
         total += count;
       }
@@ -367,16 +401,21 @@ function renderBlock(source, el, saveCollapsed) {
   }
 
   const nodes = parseTree(source);
-  if (nodes.length) renderNodes(nodes, body, null, "");
+  if (nodes.length) renderNodes(nodes, body, null);
   else append(body, "div", "tb-empty", "Empty tree");
   return (settings, saved) => {
     const truncate = settings.lineOverflow === "truncate";
-    if (root.classList.contains("tb-overflow-truncate") !== truncate) {
+    const formatted = settings.formatMarkdown !== false;
+    const formattingChanged = lastFormatted !== formatted;
+    const overflowChanged = root.classList.contains("tb-overflow-truncate") !== truncate;
+    if (formattingChanged || overflowChanged) {
       root.classList.toggle("tb-overflow-truncate", truncate);
-      for (const label of root.querySelectorAll(".tb-name")) {
+      for (const { label, name } of labels) {
+        if (formattingChanged) renderLabel(label, name, formatted);
         if (truncate) label.title = label.textContent;
         else label.removeAttribute("title");
       }
+      lastFormatted = formatted;
     }
     let hasTools = false;
     for (const { key, buttons, group, divider } of groups) {
@@ -415,6 +454,11 @@ class TreeBlockSettingTab extends PluginSettingTab {
         .addOption("truncate", "Truncate (hide overflow)")
         .setValue(plugin.settings.lineOverflow)
         .onChange(lineOverflow => plugin.updateSettings({ lineOverflow })));
+    new Setting(containerEl)
+      .setName("Markdown formatting")
+      .setDesc("Render inline formatting (bold, italic, code, strikethrough, highlight) in tree labels.")
+      .addToggle(toggle => toggle.setValue(plugin.settings.formatMarkdown)
+        .onChange(value => plugin.updateSettings({ formatMarkdown: value })));
     new Setting(containerEl)
       .setName("Code block language names")
       .setDesc("Enter comma-separated names to use after the opening ``` to render a tree.")
@@ -537,3 +581,5 @@ module.exports = class TreeBlockPlugin extends Plugin {
     return this.pending;
   }
 };
+
+/* nosourcemap */
