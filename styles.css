@@ -235,6 +235,21 @@
   overflow-wrap: anywhere;
 }
 
+.tb-root .tb-name .tb-math {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.tb-root .tb-name .tb-math mjx-container {
+  margin: 0;
+  display: inline-block;
+}
+
+.tb-root .tb-name .tb-math[data-math-display="true"] mjx-container {
+  margin: 0.15em 0;
+}
+
 .tb-root .tb-name strong {
   font-weight: var(--font-bold, 700);
 }

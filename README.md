@@ -17,7 +17,7 @@ I sometimes ask AI to generate an overview of a topic or document.
 
 - Toggle folders individually, all at once, or one level at a time
 - Read one branch at a time with **Previous step** and **Next step**, highlighting the current branch's children
-- Optional inline Markdown formatting (bold, italic, inline code, strikethrough, highlight) in tree labels
+- Optional rich text rendering for inline Markdown (bold, italic, inline code, strikethrough, highlight) and LaTeX math (`$...$`, `$$...$$`) in tree labels
 - Copy the displayed path of any row
 - Switch between single-line truncation and line wrapping
 - Configure which code block language names invoke the renderer
@@ -142,7 +142,7 @@ project
 
 - **Default folder state:** `All collapsed` (default) or `All expanded`. Saved per-block state takes precedence.
 - **Long line overflow:** `Truncate (hide overflow)` (default, full text on hover) or `Wrap lines`.
-- **Markdown formatting:** On by default; renders basic inline Markdown (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `==highlight==`) in labels.
+- **Rich text:** On by default; renders inline Markdown (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `==highlight==`) and LaTeX math (`$...$`, `$$...$$`) in labels.
 - **Code block language names:** Comma-separated fence names, `dir` by default (e.g. `dir, tree, dirtree`).
 - **Toolbar buttons:** Show or hide whole groups or individual buttons. All six individual switches start on. Hiding a group preserves its button choices. Changes apply immediately.
   - **Global buttons** (on by default): Expand all, Collapse all

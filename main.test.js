@@ -6,6 +6,9 @@ const path = require("node:path");
 // Exercise the installed code without loading Obsidian or changing the plugin export.
 const main = fs.readFileSync(path.join(__dirname, "main.js"), "utf8");
 const notices = [];
+const math = {
+  loads: 0, renders: [], finishes: 0, load: async () => {}
+};
 const load = new Function("require", "module",
   `${main}\nreturn { renderLabel, DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, stepTargets, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin: module.exports };`);
 const { renderLabel, DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, stepTargets, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin } = load(() => ({
@@ -18,6 +21,14 @@ const { renderLabel, DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, rende
     debounced.cancel = () => clearTimeout(timer);
     return debounced;
   },
+  async loadMathJax() { math.loads++; await math.load(); },
+  renderMath(expr, display) {
+    math.renders.push({ expr, display });
+    const node = container().ownerDocument.createElement("mjx-container");
+    node.textContent = "SVG and extra assistive MathML text";
+    return node;
+  },
+  async finishRenderMath() { math.finishes++; },
   setIcon(element, name) { element.dataset.icon = name; },
   Notice: class { constructor(message) { notices.push(message); } },
   Plugin: class {
@@ -49,7 +60,7 @@ const { renderLabel, DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, rende
       this.nameEl.className = "setting-item-name";
     }
     setName(name) { this.name = name; this.nameEl.textContent = name; return this; }
-    setDesc() { return this; }
+    setDesc(desc) { this.desc = desc; return this; }
     setHeading() { this.heading = true; return this; }
     setClass(name) { this.className = name; return this; }
     addDropdown() { return this; }
@@ -217,6 +228,95 @@ test("inline labels safely render basic and nested Markdown", () => {
   assert.doesNotMatch(main, /\.innerHTML\b|\bMarkdownRenderer\b/);
 });
 
+test("rich labels collect inline, display and nested math while preserving clean plain text", () => {
+  const source = String.raw`**$x^2$** *$x$* and $$\sum_{i=1}^n i$$, $0$, \$x\$, ` + '`$x$`' + " and $5 - $10";
+  const el = container();
+  const jobs = [];
+  const plain = renderLabel(el, source, true, jobs);
+  assert.equal(plain, String.raw`$x^2$ $x$ and $$\sum_{i=1}^n i$$, $0$, $x$, $x$ and $5 - $10`);
+  assert.equal(el.textContent, plain);
+  assert.deepEqual(jobs.map(({ expr, display }) => ({ expr, display })), [
+    { expr: "x^2", display: false }, { expr: "x", display: false },
+    { expr: String.raw`\sum_{i=1}^n i`, display: true }, { expr: "0", display: false }
+  ]);
+  assert.deepEqual(jobs.map(({ span }) => span.dataset.mathDisplay), ["false", "false", "true", "false"]);
+  assert.equal(el.querySelectorAll("code")[0].textContent, "$x$");
+  for (const source of ["$ x$", "$x $", "$5 - $10", String.raw`\$x\$`, '`$x$`']) {
+    const jobs = [];
+    renderLabel(el, source, true, jobs);
+    assert.equal(jobs.length, 0, source);
+  }
+});
+
+test("MathJax hydrates detached labels without polluting tooltips or copied ancestor paths", async () => {
+  math.loads = math.finishes = 0;
+  math.renders = [];
+  const el = container();
+  const copied = [];
+  el.ownerDocument.defaultView = { navigator: { clipboard: { writeText: async value => copied.push(value) } } };
+  const apply = renderBlock("**$x^2$**\n  *$x$*\n    $$\\sum_{i=1}^n i$$", el, () => {});
+  apply(DEFAULT_SETTINGS);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(math.loads, 1);
+  assert.equal(math.finishes, 1);
+  assert.deepEqual(math.renders, [
+    { expr: "x^2", display: false }, { expr: "x", display: false },
+    { expr: String.raw`\sum_{i=1}^n i`, display: true }
+  ]);
+  const labels = el.querySelectorAll(".tb-name");
+  assert.match(labels[0].textContent, /assistive/);
+  assert.equal(labels[0].title, "$x^2$");
+  el.querySelectorAll(".tb-copy")[1].fire("click");
+  await Promise.resolve();
+  assert.equal(copied.at(-1), "$x^2$/$x$");
+  apply({ ...DEFAULT_SETTINGS, lineOverflow: "wrap" });
+  apply(DEFAULT_SETTINGS);
+  assert.equal(labels[0].title, "$x^2$");
+  assert.equal(math.loads, 1, "overflow changes do not reload math");
+});
+
+test("non-math and disabled rich text never load MathJax", () => {
+  const before = math.loads;
+  renderBlock("**plain**\n  `$x$`\n  \\$x\\$\n  $5 - $10", container(), () => {})(DEFAULT_SETTINGS);
+  const el = container();
+  renderBlock("**$x$**", el, () => {})({ ...DEFAULT_SETTINGS, formatMarkdown: false });
+  assert.equal(el.querySelectorAll(".tb-name")[0].textContent, "**$x$**");
+  assert.equal(el.querySelectorAll(".tb-math").length, 0);
+  assert.equal(math.loads, before);
+});
+
+test("disabling rich text cancels pending MathJax hydration, including an off/on race", async () => {
+  const releases = [];
+  math.load = () => new Promise(resolve => releases.push(resolve));
+  math.renders = [];
+  try {
+    const el = container();
+    const apply = renderBlock("$x$", el, () => {});
+    apply(DEFAULT_SETTINGS);
+    const stale = el.querySelectorAll(".tb-math")[0];
+    apply({ ...DEFAULT_SETTINGS, formatMarkdown: false });
+    releases[0]();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    assert.equal(math.renders.length, 0);
+    assert.equal(stale.textContent, "$x$");
+    assert.equal(el.querySelectorAll(".tb-math").length, 0);
+    apply(DEFAULT_SETTINGS);
+    const second = el.querySelectorAll(".tb-math")[0];
+    apply({ ...DEFAULT_SETTINGS, formatMarkdown: false });
+    apply(DEFAULT_SETTINGS);
+    releases[1]();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    assert.equal(math.renders.length, 0);
+    assert.equal(second.textContent, "$x$");
+    releases[2]();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    assert.deepEqual(math.renders, [{ expr: "x", display: false }]);
+    assert.match(el.querySelectorAll(".tb-name")[0].textContent, /assistive/);
+  } finally {
+    math.load = async () => {};
+  }
+});
+
 test("filenames, expressions, escapes and unmatched delimiters stay literal", () => {
   for (const source of ["my_file_name.py", "foo_bar_baz.ts", "test__case.js", "__init__.py", "__main__.py",
     "_private_.txt", "2 * 3 * 4", "*foo", "`bar", "** a**", "**a **", "~~ a~~", "==a =="]) {
@@ -255,7 +355,8 @@ test("live Markdown toggle updates labels, tooltips and copy paths without chang
   assert.deepEqual(labels[0].children, originalNodes, "unrelated updates do not rebuild labels");
   assert.equal(plugin.tab.containerEl.rows.length, 0);
   plugin.tab.display();
-  const toggle = plugin.tab.containerEl.rows.find(row => row.name === "Markdown formatting");
+  const toggle = plugin.tab.containerEl.rows.find(row => row.name === "Rich text");
+  assert.equal(toggle.desc, "Render inline Markdown (bold, italic, code, strikethrough, highlight) and LaTeX math ($...$, $$...$$) in labels.");
   assert.equal(toggle.value, true);
   toggle.change(false);
   assert.equal(labels[1].title, "**Child**");
@@ -756,7 +857,7 @@ test("settings tab toggles refresh every mounted toolbar, retain button choices 
   row("Level buttons").change(true);
   checkVisible(titles);
   assert.deepEqual(tab.containerEl.rows.filter(item => item.change).map(item => item.name), [
-    "Markdown formatting", "Global buttons", ...titles.slice(0, 2), "Level buttons", ...titles.slice(2, 4), "Step buttons", ...titles.slice(4)
+    "Rich text", "Global buttons", ...titles.slice(0, 2), "Level buttons", ...titles.slice(2, 4), "Step buttons", ...titles.slice(4)
   ]);
   assert.equal(tab.containerEl.groups.length, 3);
   const icons = ["unfold-vertical", "fold-vertical", "square-plus", "square-minus", "step-back", "step-forward"];
