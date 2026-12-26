@@ -2,6 +2,11 @@
 
 Render indented text, Markdown outlines, and pasted `tree` output as collapsible directory trees inside Obsidian code blocks.
 
+## Why
+
+- AI-generated summaries get buried as a chat keeps going; keeping them in a note makes them easy to pull up again.
+- Outlines copied from outside stay visually boxed off from your own prose instead of mixing into your note's headings and lists.
+
 | Source | Rendered |
 | --- | --- |
 | ![Source code block](assets/source.png) | ![Rendered directory tree](assets/rendered.png) |
