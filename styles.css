@@ -77,8 +77,34 @@
   border-inline-start: 1px solid var(--background-modifier-border);
 }
 
-.setting-item.tb-setting-sub {
+.tb-setting-group {
+  margin: 0 0 var(--size-4-3, 12px) var(--size-4-3, 12px);
   padding-inline-start: var(--size-4-4, 16px);
+  border-inline-start: 2px solid var(--background-modifier-border);
+}
+
+.tb-setting-group .setting-item {
+  border-top: none;
+  padding: var(--size-4-1, 4px) 0;
+}
+
+.tb-setting-group .setting-item-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-2, 8px);
+  font-size: var(--font-ui-smaller, 0.9em);
+  color: var(--text-muted);
+}
+
+.tb-setting-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.tb-setting-icon svg {
+  width: var(--icon-s, 14px);
+  height: var(--icon-s, 14px);
 }
 
 .tb-root button.tb-tool:disabled {

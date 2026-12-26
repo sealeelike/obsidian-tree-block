@@ -29,12 +29,26 @@ const { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, block
   PluginSettingTab: class {
     constructor(app, plugin) {
       this.plugin = plugin;
-      this.containerEl = { rows: [], empty() { this.rows = []; } };
+      this.containerEl = {
+        rows: [], groups: [],
+        empty() { this.rows = []; this.groups = []; },
+        createDiv({ cls }) {
+          const group = { className: cls, rows: this.rows };
+          this.groups.push(group);
+          return group;
+        }
+      };
     }
   },
   Setting: class {
-    constructor(container) { container.rows.push(this); }
-    setName(name) { this.name = name; return this; }
+    constructor(container) {
+      container.rows.push(this);
+      this.container = container;
+      const doc = { createElement: tag => new TestElement(doc, tag) };
+      this.nameEl = doc.createElement("div");
+      this.nameEl.className = "setting-item-name";
+    }
+    setName(name) { this.name = name; this.nameEl.textContent = name; return this; }
     setDesc() { return this; }
     setHeading() { this.heading = true; return this; }
     setClass(name) { this.className = name; return this; }
@@ -243,6 +257,11 @@ class TestElement {
     };
   }
   appendChild(child) { child.parentElement = this; this.children.push(child); }
+  prepend(child) {
+    this.children = this.children.filter(item => item !== child);
+    child.parentElement = this;
+    this.children.unshift(child);
+  }
   replaceChildren(...children) {
     for (const child of this.children) child.parentElement = null;
     this.children = [];
@@ -425,6 +444,20 @@ test("non-canonical sibling, hidden descendant and multi-root folds recover from
   assert.deepEqual(open(), [6]);
   assert.equal(tools["Next step"].disabled, true);
   folders[5].fire("click");
+  assert.equal(tools["Next step"].disabled, true, "a hidden open descendant does not change the visible final step");
+  click("Next step");
+  assert.deepEqual(open(), [5, 6]);
+});
+
+test("stepTargets ignores open descendants beneath collapsed ancestors", () => {
+  const { folders, tools, click, open } = tree(design);
+  click("Expand all");
+  folders[0].fire("click");
+  assert.deepEqual(open(), [1, 2, 3, 4, 5]);
+  assert.equal(tools["Previous step"].disabled, true);
+  assert.equal(tools["Next step"].disabled, false);
+  click("Previous step");
+  assert.deepEqual(open(), [1, 2, 3, 4, 5]);
   click("Next step");
   assert.deepEqual(open(), [0]);
 });
@@ -507,7 +540,16 @@ test("settings tab toggles refresh every mounted toolbar, retain button choices 
   assert.deepEqual(tab.containerEl.rows.filter(item => item.change).map(item => item.name), [
     "Global buttons", ...titles.slice(0, 2), "Level buttons", ...titles.slice(2, 4), "Step buttons", ...titles.slice(4)
   ]);
-  for (const name of titles) assert.equal(row(name).className, "tb-setting-sub");
+  assert.equal(tab.containerEl.groups.length, 3);
+  const icons = ["unfold-vertical", "fold-vertical", "square-plus", "square-minus", "step-back", "step-forward"];
+  titles.forEach((name, i) => {
+    const setting = row(name);
+    assert.equal(setting.container, tab.containerEl.groups[Math.floor(i / 2)]);
+    assert.equal(setting.container.className, "tb-setting-group");
+    assert.equal(setting.nameEl.textContent, name);
+    assert.equal(setting.nameEl.children[0].className, "tb-setting-icon");
+    assert.equal(setting.nameEl.children[0].dataset.icon, icons[i]);
+  });
   blocks[0].querySelectorAll(".tb-tool")[5].fire("click");
   row("Next step").change(false);
   checkVisible(titles.slice(0, 5));

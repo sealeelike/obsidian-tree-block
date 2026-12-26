@@ -181,8 +181,10 @@ function stepTargets(folders) {
   let canonical = true;
   for (let i = 0; i < folders.length; i++) {
     const folder = folders[i];
+    folder.visible = !folder.parent || (folder.parent.visible && !folder.parent.group.hidden);
+    if (!folder.visible) continue;
     if (folder.group.hidden) {
-      if (firstClosed === null && !folder.parent?.group.hidden) firstClosed = i;
+      if (firstClosed === null) firstClosed = i;
     } else {
       // In pre-order, an open path starts at a root and each subsequent
       // open folder must be the direct child of the previous one.
@@ -418,10 +420,13 @@ class TreeBlockSettingTab extends PluginSettingTab {
           this.display();
         }));
       if (!plugin.settings[key]) continue;
+      const sub = containerEl.createDiv({ cls: "tb-setting-group" });
       for (const item of buttons) {
-        new Setting(containerEl).setName(item.name).setClass("tb-setting-sub")
+        const setting = new Setting(sub).setName(item.name)
           .addToggle(toggle => toggle.setValue(plugin.settings[item.key])
             .onChange(value => plugin.updateSettings({ [item.key]: value })));
+        const iconEl = icon(setting.nameEl, "tb-setting-icon", item.icon);
+        setting.nameEl.prepend(iconEl);
       }
     }
   }
