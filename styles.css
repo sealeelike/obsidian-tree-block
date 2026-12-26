@@ -153,11 +153,30 @@
   align-items: flex-start;
   min-width: 15em;
   border-radius: var(--radius-m, 7px);
-  transition: background-color 100ms ease;
 }
 
 .tb-root .tb-row:is(:hover, :focus-within) {
   background: var(--background-modifier-hover);
+}
+
+/* Paint only adjoining rows, leaving the children's indent guide untouched. */
+.tb-root .tb-children.tb-step-focus > .tb-item > .tb-row {
+  background: var(--background-modifier-hover);
+  border-radius: 0;
+}
+
+.tb-root .tb-children.tb-step-focus > .tb-item:first-child > .tb-row {
+  border-start-start-radius: var(--radius-m, 7px);
+  border-start-end-radius: var(--radius-m, 7px);
+}
+
+.tb-root .tb-children.tb-step-focus > .tb-item:last-child > .tb-row {
+  border-end-start-radius: var(--radius-m, 7px);
+  border-end-end-radius: var(--radius-m, 7px);
+}
+
+.tb-root .tb-children.tb-step-focus > .tb-item > .tb-row:is(:hover, :focus-within) {
+  background: var(--background-modifier-active-hover, var(--background-modifier-hover));
 }
 
 .tb-root .tb-row .tb-entry {
@@ -288,7 +307,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tb-root .tb-row, .tb-root .tb-chevron svg, .tb-root button:is(.tb-tool, .tb-copy) {
+  .tb-root .tb-chevron svg, .tb-root button:is(.tb-tool, .tb-copy) {
     transition: none;
   }
 }

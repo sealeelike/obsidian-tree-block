@@ -175,27 +175,20 @@ function levelTargets(folders, expand) {
   return candidates.filter(folder => folder.depth === depth);
 }
 
-function stepTargets(folders) {
+function stepTargets(folders, anchor) {
   let last = -1;
-  let firstClosed = null;
-  let canonical = true;
+  let anchorIndex = -1;
   for (let i = 0; i < folders.length; i++) {
     const folder = folders[i];
     folder.visible = !folder.parent || (folder.parent.visible && !folder.parent.group.hidden);
-    if (!folder.visible) continue;
-    if (folder.group.hidden) {
-      if (firstClosed === null) firstClosed = i;
-    } else {
-      // In pre-order, an open path starts at a root and each subsequent
-      // open folder must be the direct child of the previous one.
-      if (folder.parent !== (folders[last] ?? null)) canonical = false;
-      last = i;
-    }
+    if (!folder.visible || folder.group.hidden) continue;
+    last = i;
+    if (folder === anchor) anchorIndex = i;
   }
-  const next = canonical ? last + 1 : firstClosed;
+  const current = anchorIndex >= 0 ? anchorIndex : last;
   return {
-    previous: last < 0 ? null : last - 1,
-    next: next === folders.length ? null : next
+    previous: current < 0 ? null : current - 1,
+    next: current + 1 < folders.length ? current + 1 : null
   };
 }
 
@@ -260,6 +253,14 @@ function renderBlock(source, el, saveCollapsed) {
   const body = append(root, "div", "tb-body");
   const folders = [];
   let steps;
+  let stepFocus = null;
+  let stepAnchor = null;
+
+  function setStepFocus(folder) {
+    stepFocus?.group.classList.toggle("tb-step-focus", false);
+    stepFocus = folder;
+    stepFocus?.group.classList.toggle("tb-step-focus", true);
+  }
 
   function changed() {
     updateTools();
@@ -267,6 +268,8 @@ function renderBlock(source, el, saveCollapsed) {
   }
 
   function fold(targets, expand) {
+    stepAnchor = null;
+    setStepFocus(null);
     for (const folder of targets) setExpanded(folder, expand);
     changed();
   }
@@ -276,6 +279,8 @@ function renderBlock(source, el, saveCollapsed) {
     const path = new Set();
     for (let folder = target; folder; folder = folder.parent) path.add(folder);
     for (const folder of folders) setExpanded(folder, path.has(folder));
+    stepAnchor = target ?? null;
+    setStepFocus(target ?? null);
     changed();
     target?.row.scrollIntoView?.({ block: "nearest" });
   }
@@ -303,7 +308,7 @@ function renderBlock(source, el, saveCollapsed) {
   });
 
   function updateTools() {
-    steps = stepTargets(folders);
+    steps = stepTargets(folders, stepAnchor);
     controls.showExpandAll.disabled = controls.showExpandLevel.disabled = !folders.some(f => f.group.hidden);
     controls.showCollapseAll.disabled = controls.showStepPrev.disabled = steps.previous === null;
     controls.showCollapseLevel.disabled = !folders.some(f => !f.parent && !f.group.hidden);
@@ -324,7 +329,17 @@ function renderBlock(source, el, saveCollapsed) {
       const row = append(item, "div", "tb-row");
       let folder;
       const entry = branch ? button(row, "tb-entry tb-folder", () => {
-        setExpanded(folder, folder.group.hidden);
+        setStepFocus(null);
+        const expand = folder.group.hidden;
+        if (expand) stepAnchor = folder;
+        else {
+          for (let ancestor = stepAnchor; ancestor; ancestor = ancestor.parent) {
+            if (ancestor !== folder) continue;
+            stepAnchor = folder.parent && !folder.parent.group.hidden ? folder.parent : null;
+            break;
+          }
+        }
+        setExpanded(folder, expand);
         changed();
       }, actions) : append(row, "div", "tb-entry");
       icon(entry, "tb-chevron", branch ? "chevron-right" : null);
@@ -371,6 +386,7 @@ function renderBlock(source, el, saveCollapsed) {
       if (!group.hidden) hasTools = true;
     }
     tools.hidden = !hasTools;
+    stepAnchor = null;
     const collapsed = Array.isArray(saved) ? new Set(saved) : null;
     for (const folder of folders) {
       setExpanded(folder, collapsed ? !collapsed.has(folder.id) : settings.defaultExpanded);

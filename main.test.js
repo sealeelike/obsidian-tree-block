@@ -7,8 +7,8 @@ const path = require("node:path");
 const main = fs.readFileSync(path.join(__dirname, "main.js"), "utf8");
 const notices = [];
 const load = new Function("require", "module",
-  `${main}\nreturn { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin: module.exports };`);
-const { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin } = load(() => ({
+  `${main}\nreturn { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, stepTargets, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin: module.exports };`);
+const { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, stepTargets, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin } = load(() => ({
   debounce(callback, delay) {
     let timer;
     const debounced = () => {
@@ -419,34 +419,158 @@ test("Next step and Previous step follow Design Concepts depth-first, saving and
   check(6);
 });
 
-test("non-canonical sibling, hidden descendant and multi-root folds recover from current expansion state", () => {
-  const { folders, click, open, tools } = tree(design + "\nOther\n  File", { ...DEFAULT_SETTINGS, showLevelButtons: true });
-  click("Expand one level");
-  assert.deepEqual(open(), [0, 6]);
-  click("Next step");
-  assert.deepEqual(open(), [0, 1]);
-  folders[3].fire("click");
-  folders[5].fire("click");
-  assert.deepEqual(open(), [0, 1, 3, 5]);
+test("step focus follows Next/Previous step and clears at all-collapsed without being saved", () => {
+  const { el, folders, click, saves } = tree(design);
+  const groups = el.querySelectorAll(".tb-children");
+  assert.equal(groups.length, folders.length);
+  const focused = () => groups.flatMap((group, i) => group.classList.contains("tb-step-focus") ? [i] : []);
+  assert.deepEqual(focused(), []);
+  for (let i = 0; i < groups.length; i++) {
+    click("Next step");
+    assert.deepEqual(focused(), [i]);
+    assert.equal(groups[i].hidden, false);
+  }
+  for (let i = groups.length - 2; i >= 0; i--) {
+    click("Previous step");
+    assert.deepEqual(focused(), [i]);
+  }
   click("Previous step");
-  assert.deepEqual(open(), [0, 1, 4]);
+  assert.deepEqual(focused(), []);
+  assert.ok(groups.every(group => group.hidden));
+  assert.ok(saves.every(ids => Array.isArray(ids) && ids.every(id => typeof id === "string" && !id.includes("tb-step-focus"))));
+});
+
+test("all non-step fold actions clear step focus, including manual nested-icon toggles", () => {
+  for (const action of ["Expand all", "Collapse all", "Expand one level", "Collapse one level", "manual"]) {
+    const { el, folders, tools, click } = tree(design, { ...DEFAULT_SETTINGS, showLevelButtons: true });
+    click("Next step");
+    click("Next step");
+    assert.equal(el.querySelectorAll(".tb-step-focus").length, 1, action);
+    if (action === "manual") folders[1].children[0].fire("click");
+    else {
+      assert.equal(tools[action].disabled, false, action);
+      click(action);
+    }
+    assert.equal(el.querySelectorAll(".tb-step-focus").length, 0, action);
+    click(tools["Next step"].disabled ? "Previous step" : "Next step");
+    assert.equal(el.querySelectorAll(".tb-step-focus").length, 1, `${action}: stepping resumes`);
+  }
+});
+
+test("manual sibling opens anchor both step directions after the most recently opened folder", () => {
+  for (const direction of ["Next step", "Previous step"]) {
+    const { folders, click, open } = tree(design);
+    folders[0].fire("click");
+    folders[1].fire("click");
+    folders[3].fire("click");
+    folders[4].fire("click");
+    assert.deepEqual(open(), [0, 1, 3, 4]);
+    click(direction);
+    assert.deepEqual(open(), direction === "Next step" ? [0, 5] : [0, 1, 3]);
+  }
+});
+
+test("opening an upper sibling after a lower sibling continues from the upper anchor", () => {
+  const { folders, click, open } = tree(design);
+  folders[0].fire("click");
+  folders[5].fire("click");
   folders[1].fire("click");
-  assert.deepEqual(open(), [0, 4]);
+  assert.deepEqual(open(), [0, 1, 5]);
   click("Next step");
-  assert.deepEqual(open(), [0, 1]);
+  assert.deepEqual(open(), [0, 1, 2]);
+});
+
+test("collapsing the anchor or its ancestor falls back to its open parent", () => {
+  for (const collapsed of [1, 3]) {
+    const { folders, click, open } = tree(design);
+    folders[0].fire("click");
+    folders[5].fire("click");
+    folders[1].fire("click");
+    folders[3].fire("click");
+    folders[collapsed].fire("click");
+    click("Next step");
+    assert.deepEqual(open(), collapsed === 1 ? [0, 1] : [0, 1, 2]);
+  }
+});
+
+test("collapsing an anchored root falls back to the last visible open folder", () => {
+  const { folders, click, open } = tree(design + "\nOther\n  File");
+  folders[0].fire("click");
+  folders[1].fire("click");
+  folders[6].fire("click");
+  folders[6].fire("click");
+  click("Next step");
+  assert.deepEqual(open(), [0, 1, 2]);
+});
+
+test("fresh non-canonical saved folds and default expansion fall back to the last visible open folder", () => {
+  const saved = tree(design);
+  saved.folders[0].fire("click");
+  saved.folders[1].fire("click");
+  saved.folders[5].fire("click");
+  saved.folders[3].fire("click");
+  const fresh = tree(design);
+  fresh.apply(DEFAULT_SETTINGS, saved.saves.at(-1));
+  assert.deepEqual(fresh.open(), [0, 1, 3, 5]);
+  assert.equal(fresh.tools["Next step"].disabled, true);
+  fresh.click("Previous step");
+  assert.deepEqual(fresh.open(), [0, 1, 4]);
+
+  const expanded = tree(design, { ...DEFAULT_SETTINGS, defaultExpanded: true });
+  assert.equal(expanded.tools["Next step"].disabled, true);
+  expanded.click("Previous step");
+  assert.deepEqual(expanded.open(), [0, 1, 4]);
+});
+
+test("global and level folds clear the anchor and resume from the last visible open folder", () => {
+  const { folders, tools, click, open } = tree(design + "\nOther\n  File", {
+    ...DEFAULT_SETTINGS, showLevelButtons: true
+  });
+  folders[0].fire("click");
+  folders[1].fire("click");
   click("Expand all");
   assert.equal(tools["Next step"].disabled, true);
-  click("Next step");
-  assert.deepEqual(open(), [0, 1, 2, 3, 4, 5, 6]);
   click("Previous step");
   assert.deepEqual(open(), [0, 5]);
+  click("Collapse all");
+  assert.deepEqual(open(), []);
+  assert.equal(tools["Previous step"].disabled, true);
+  assert.equal(tools["Next step"].disabled, false);
   click("Next step");
-  assert.deepEqual(open(), [6]);
+  assert.deepEqual(open(), [0]);
+  click("Expand one level");
+  assert.deepEqual(open(), [0, 6]);
   assert.equal(tools["Next step"].disabled, true);
-  folders[5].fire("click");
-  assert.equal(tools["Next step"].disabled, true, "a hidden open descendant does not change the visible final step");
-  click("Next step");
-  assert.deepEqual(open(), [5, 6]);
+  folders[1].fire("click");
+  click("Expand one level");
+  assert.deepEqual(open(), [0, 1, 5, 6]);
+  assert.equal(tools["Next step"].disabled, true);
+  folders[1].fire("click");
+  folders[1].fire("click");
+  click("Collapse one level");
+  assert.deepEqual(open(), [0, 6]);
+  click("Previous step");
+  assert.deepEqual(open(), [0, 5]);
+});
+
+test("stepTargets uses valid anchors, falls back for closed or hidden anchors, and handles empty trees", () => {
+  const root = { parent: null, group: { hidden: false } };
+  const a = { parent: root, group: { hidden: false } };
+  const child = { parent: a, group: { hidden: true } };
+  const b = { parent: root, group: { hidden: false } };
+  const folders = [root, a, child, b];
+  assert.deepEqual(stepTargets(folders, b), { previous: 2, next: null });
+  assert.deepEqual(stepTargets(folders, a), { previous: 0, next: 2 });
+  assert.deepEqual(stepTargets(folders, child), { previous: 2, next: null });
+  assert.deepEqual(stepTargets(folders, null), { previous: 2, next: null });
+  a.group.hidden = true;
+  child.group.hidden = false;
+  assert.deepEqual(stepTargets(folders, child), { previous: 2, next: null });
+  folders.forEach(folder => { folder.group.hidden = false; });
+  assert.deepEqual(stepTargets(folders, null), { previous: folders.length - 2, next: null });
+  folders.forEach(folder => { folder.group.hidden = true; });
+  assert.deepEqual(stepTargets(folders, null), { previous: null, next: 0 });
+  assert.deepEqual(stepTargets([], null), { previous: null, next: null });
 });
 
 test("stepTargets ignores open descendants beneath collapsed ancestors", () => {
