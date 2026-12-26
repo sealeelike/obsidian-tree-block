@@ -2,14 +2,16 @@
 
 Render indented text, Markdown outlines, and pasted `tree` output as collapsible directory trees inside Obsidian code blocks.
 
-## Why
-
-- AI-generated summaries get buried as a chat keeps going; keeping them in a note makes them easy to pull up again.
-- Outlines copied from outside stay visually boxed off from your own prose instead of mixing into your note's headings and lists.
-
 | Source | Rendered |
 | --- | --- |
 | ![Source code block](assets/source.png) | ![Rendered directory tree](assets/rendered.png) |
+
+## Author's Use Case
+
+I sometimes ask AI to generate an overview of a topic or document.
+
+- As the chat keeps going, that overview gets pushed far up and becomes hard to look back at, so I want a permanent spot in my notes for quick reference.
+- Content copied in from outside should stay visually separated from my own writing, boxed inside a block rather than blending into my note.
 
 ## Features
 
