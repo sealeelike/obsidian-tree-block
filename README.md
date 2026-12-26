@@ -9,7 +9,7 @@ Render indented text, Markdown outlines, and pasted `tree` output as collapsible
 ## Features
 
 - Toggle folders individually, all at once, or one level at a time
-- Remember folder states per block
+- Read one branch at a time with **Previous step** and **Next step**
 - Copy the displayed path of any row
 - Switch between single-line truncation and line wrapping
 - Configure which code block language names invoke the renderer
@@ -18,6 +18,12 @@ Render indented text, Markdown outlines, and pasted `tree` output as collapsible
 ## Usage
 
 Put any supported input inside a `dir` code block (customizable in settings).
+
+### Reading step by step
+
+Start with **Collapse all**, then use **Next step** to visit folders with children in depth-first order, skipping empty folders. Each step keeps only the current folder and its ancestors open. **Previous step** retraces the order back to all collapsed. Tree Block remembers the fold state of each block.
+
+If you open several branches, **Next step** opens the first collapsed root or collapsed folder with an open parent. **Previous step** goes one step before the last open folder in document order.
 
 ### Flexible syntax
 
@@ -128,8 +134,11 @@ project
 
 - **Default folder state:** `All collapsed` (default) or `All expanded`. Saved per-block state takes precedence.
 - **Long line overflow:** `Truncate (hide overflow)` (default, full text on hover) or `Wrap lines`.
-- **Show global buttons / Show level buttons:** Both enabled by default; toggle the header controls independently.
 - **Code block language names:** Comma-separated fence names, `dir` by default (e.g. `dir, tree, dirtree`).
+- **Toolbar buttons:** Show or hide whole groups or individual buttons. All six individual switches start on. Hiding a group preserves its button choices. Changes apply immediately.
+  - **Global buttons** (on by default): Expand all, Collapse all
+  - **Level buttons** (off by default): Expand one level, Collapse one level
+  - **Step buttons** (on by default): Previous step, Next step
 
 ## Installation
 

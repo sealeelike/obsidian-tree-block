@@ -6,9 +6,31 @@ const DEFAULT_SETTINGS = {
   defaultExpanded: false,
   lineOverflow: "truncate",
   showGlobalButtons: true,
-  showLevelButtons: true,
+  showLevelButtons: false,
+  showStepButtons: true,
+  showExpandAll: true,
+  showCollapseAll: true,
+  showExpandLevel: true,
+  showCollapseLevel: true,
+  showStepPrev: true,
+  showStepNext: true,
   languages: "dir"
 };
+
+const TOOL_GROUPS = [
+  { key: "showGlobalButtons", name: "Global buttons", buttons: [
+    { key: "showExpandAll", name: "Expand all", icon: "unfold-vertical" },
+    { key: "showCollapseAll", name: "Collapse all", icon: "fold-vertical" }
+  ] },
+  { key: "showLevelButtons", name: "Level buttons", buttons: [
+    { key: "showExpandLevel", name: "Expand one level", icon: "square-plus" },
+    { key: "showCollapseLevel", name: "Collapse one level", icon: "square-minus" }
+  ] },
+  { key: "showStepButtons", name: "Step buttons", buttons: [
+    { key: "showStepPrev", name: "Previous step", icon: "step-back" },
+    { key: "showStepNext", name: "Next step", icon: "step-forward" }
+  ] }
+];
 
 function languagesFrom(value) {
   const names = value.split(",").map(name => name.trim().toLowerCase()).filter(Boolean);
@@ -153,6 +175,28 @@ function levelTargets(folders, expand) {
   return candidates.filter(folder => folder.depth === depth);
 }
 
+function stepTargets(folders) {
+  let last = -1;
+  let firstClosed = null;
+  let canonical = true;
+  for (let i = 0; i < folders.length; i++) {
+    const folder = folders[i];
+    if (folder.group.hidden) {
+      if (firstClosed === null && !folder.parent?.group.hidden) firstClosed = i;
+    } else {
+      // In pre-order, an open path starts at a root and each subsequent
+      // open folder must be the direct child of the previous one.
+      if (folder.parent !== (folders[last] ?? null)) canonical = false;
+      last = i;
+    }
+  }
+  const next = canonical ? last + 1 : firstClosed;
+  return {
+    previous: last < 0 ? null : last - 1,
+    next: next === folders.length ? null : next
+  };
+}
+
 // Keep only the latest source revision of at most 32 notes.
 const fenceOrdinals = new Map();
 
@@ -211,37 +255,57 @@ function renderBlock(source, el, saveCollapsed) {
   const header = append(root, "div", "tb-header");
   append(header, "span", "tb-title", "Directory tree");
   const tools = append(header, "div", "tb-tools");
-  const globalTools = append(tools, "div", "tb-tool-group");
-  const levelTools = append(tools, "div", "tb-tool-group tb-level-tools");
   const body = append(root, "div", "tb-body");
   const folders = [];
+  let steps;
 
   function changed() {
     updateTools();
     saveCollapsed(folders.filter(f => f.group.hidden).map(f => f.id));
   }
 
-  function tool(title, symbol, expand, singleLevel) {
-    const control = button(singleLevel ? levelTools : globalTools, "tb-tool", () => {
-      const targets = singleLevel ? levelTargets(folders, expand) : folders;
-      for (const folder of targets) setExpanded(folder, expand);
-      changed();
-    }, actions);
-    control.title = title;
-    control.setAttribute("aria-label", title);
-    icon(control, "tb-symbol", symbol);
-    return control;
+  function fold(targets, expand) {
+    for (const folder of targets) setExpanded(folder, expand);
+    changed();
   }
 
-  const expandAll = tool("Expand all", "unfold-vertical", true, false);
-  const collapseAll = tool("Collapse all", "fold-vertical", false, false);
-  const expandNext = tool("Expand next level", "square-plus", true, true);
-  const collapseOne = tool("Collapse one level", "square-minus", false, true);
+  function step(index) {
+    const target = folders[index];
+    const path = new Set();
+    for (let folder = target; folder; folder = folder.parent) path.add(folder);
+    for (const folder of folders) setExpanded(folder, path.has(folder));
+    changed();
+    target?.row.scrollIntoView?.({ block: "nearest" });
+  }
+
+  const commands = {
+    showExpandAll: () => fold(folders, true),
+    showCollapseAll: () => fold(folders, false),
+    showExpandLevel: () => fold(levelTargets(folders, true), true),
+    showCollapseLevel: () => fold(levelTargets(folders, false), false),
+    showStepPrev: () => step(steps.previous),
+    showStepNext: () => step(steps.next)
+  };
+  const controls = {};
+  const groups = TOOL_GROUPS.map(({ key, buttons }, index) => {
+    const group = append(tools, "div", "tb-tool-group");
+    const divider = index ? append(group, "span", "tb-divider") : null;
+    for (const item of buttons) {
+      const control = button(group, "tb-tool", commands[item.key], actions);
+      control.title = item.name;
+      control.setAttribute("aria-label", item.name);
+      icon(control, "tb-symbol", item.icon);
+      controls[item.key] = control;
+    }
+    return { key, buttons, group, divider };
+  });
 
   function updateTools() {
-    expandAll.disabled = expandNext.disabled = !folders.some(f => f.group.hidden);
-    collapseAll.disabled = !folders.some(f => !f.group.hidden);
-    collapseOne.disabled = !folders.some(f => !f.parent && !f.group.hidden);
+    steps = stepTargets(folders);
+    controls.showExpandAll.disabled = controls.showExpandLevel.disabled = !folders.some(f => f.group.hidden);
+    controls.showCollapseAll.disabled = controls.showStepPrev.disabled = steps.previous === null;
+    controls.showCollapseLevel.disabled = !folders.some(f => !f.parent && !f.group.hidden);
+    controls.showStepNext.disabled = steps.next === null;
   }
 
   function renderNodes(nodes, list, parent, prefix) {
@@ -275,7 +339,7 @@ function renderBlock(source, el, saveCollapsed) {
         const occurrence = occurrences.get(name) || 0;
         occurrences.set(name, occurrence + 1);
         const id = (parent?.id || "") + JSON.stringify([name, occurrence]);
-        folder = { id, parent, depth: parent ? parent.depth + 1 : 0, toggle: entry, group, symbol };
+        folder = { id, parent, depth: parent ? parent.depth + 1 : 0, row, toggle: entry, group, symbol };
         folders.push(folder);
         const count = renderNodes(node.children, group, folder, path === "/" ? path : path + "/");
         append(entry, "span", "tb-badge", `${count} ${count === 1 ? "item" : "items"}`);
@@ -297,9 +361,14 @@ function renderBlock(source, el, saveCollapsed) {
         else label.removeAttribute("title");
       }
     }
-    globalTools.hidden = !settings.showGlobalButtons;
-    levelTools.hidden = !settings.showLevelButtons;
-    tools.hidden = !settings.showGlobalButtons && !settings.showLevelButtons;
+    let hasTools = false;
+    for (const { key, buttons, group, divider } of groups) {
+      for (const item of buttons) controls[item.key].hidden = !settings[key] || !settings[item.key];
+      group.hidden = buttons.every(item => controls[item.key].hidden);
+      if (divider) divider.hidden = group.hidden || !hasTools;
+      if (!group.hidden) hasTools = true;
+    }
+    tools.hidden = !hasTools;
     const collapsed = Array.isArray(saved) ? new Set(saved) : null;
     for (const folder of folders) {
       setExpanded(folder, collapsed ? !collapsed.has(folder.id) : settings.defaultExpanded);
@@ -329,16 +398,6 @@ class TreeBlockSettingTab extends PluginSettingTab {
         .setValue(plugin.settings.lineOverflow)
         .onChange(lineOverflow => plugin.updateSettings({ lineOverflow })));
     new Setting(containerEl)
-      .setName("Show global buttons")
-      .setDesc("Show Expand all and Collapse all in the header.")
-      .addToggle(toggle => toggle.setValue(plugin.settings.showGlobalButtons)
-        .onChange(value => plugin.updateSettings({ showGlobalButtons: value })));
-    new Setting(containerEl)
-      .setName("Show level buttons")
-      .setDesc("Show Expand next level and Collapse one level in the header.")
-      .addToggle(toggle => toggle.setValue(plugin.settings.showLevelButtons)
-        .onChange(value => plugin.updateSettings({ showLevelButtons: value })));
-    new Setting(containerEl)
       .setName("Code block language names")
       .setDesc("Enter comma-separated names to use after the opening ``` to render a tree.")
       .addText(text => {
@@ -351,6 +410,20 @@ class TreeBlockSettingTab extends PluginSettingTab {
           plugin.save();
         });
       });
+    new Setting(containerEl).setName("Toolbar buttons").setHeading();
+    for (const { key, name, buttons } of TOOL_GROUPS) {
+      new Setting(containerEl).setName(name)
+        .addToggle(toggle => toggle.setValue(plugin.settings[key]).onChange(value => {
+          plugin.updateSettings({ [key]: value });
+          this.display();
+        }));
+      if (!plugin.settings[key]) continue;
+      for (const item of buttons) {
+        new Setting(containerEl).setName(item.name).setClass("tb-setting-sub")
+          .addToggle(toggle => toggle.setValue(plugin.settings[item.key])
+            .onChange(value => plugin.updateSettings({ [item.key]: value })));
+      }
+    }
   }
 }
 
@@ -361,6 +434,7 @@ module.exports = class TreeBlockPlugin extends Plugin {
     if (typeof showToolbar === "boolean") {
       settings.showGlobalButtons ??= showToolbar;
       settings.showLevelButtons ??= showToolbar;
+      settings.showStepButtons ??= showToolbar;
     }
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     this.collapsed = data?.collapsed || {};

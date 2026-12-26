@@ -7,8 +7,8 @@ const path = require("node:path");
 const main = fs.readFileSync(path.join(__dirname, "main.js"), "utf8");
 const notices = [];
 const load = new Function("require", "module",
-  `${main}\nreturn { copyPath, parseTree, languagesFrom, renderBlock, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin: module.exports };`);
-const { copyPath, parseTree, languagesFrom, renderBlock, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin } = load(() => ({
+  `${main}\nreturn { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin: module.exports };`);
+const { DEFAULT_SETTINGS, copyPath, parseTree, languagesFrom, renderBlock, blockKey, fenceMap, fenceOrdinals, TreeBlockPlugin } = load(() => ({
   debounce(callback, delay) {
     let timer;
     const debounced = () => {
@@ -23,9 +23,29 @@ const { copyPath, parseTree, languagesFrom, renderBlock, blockKey, fenceMap, fen
   Plugin: class {
     addChild(child) { return child; }
     registerMarkdownCodeBlockProcessor() {}
-    addSettingTab() {}
+    addSettingTab(tab) { this.tab = tab; }
   },
-  PluginSettingTab: class {}
+  MarkdownRenderChild: class { register() {} },
+  PluginSettingTab: class {
+    constructor(app, plugin) {
+      this.plugin = plugin;
+      this.containerEl = { rows: [], empty() { this.rows = []; } };
+    }
+  },
+  Setting: class {
+    constructor(container) { container.rows.push(this); }
+    setName(name) { this.name = name; return this; }
+    setDesc() { return this; }
+    setHeading() { this.heading = true; return this; }
+    setClass(name) { this.className = name; return this; }
+    addDropdown() { return this; }
+    addText() { return this; }
+    addToggle(setup) {
+      setup({ setValue: value => { this.value = value; return this; } });
+      return this;
+    }
+    onChange(change) { this.change = change; }
+  }
 }), {});
 
 test("copyPath uses the Clipboard API and reports unavailable or denied clipboard access", async () => {
@@ -258,7 +278,7 @@ test("block delegation preserves nested clicks, copy, all level actions, saved s
   const el = doc.createElement("div");
   const saves = [];
   const apply = renderBlock("root\n  branch\n    file\nother\n  leaf", el, ids => saves.push(ids));
-  const settings = { defaultExpanded: false, lineOverflow: "truncate", showGlobalButtons: true, showLevelButtons: true };
+  const settings = { ...DEFAULT_SETTINGS, showLevelButtons: true };
   apply(settings);
   const root = el.children[0];
   const folders = root.querySelectorAll(".tb-folder");
@@ -300,11 +320,208 @@ test("block delegation preserves nested clicks, copy, all level actions, saved s
   apply({ ...settings, showGlobalButtons: false }, []);
   assert.equal(groups[0].hidden, true);
   assert.equal(groups[1].hidden, false);
-  apply({ ...settings, showGlobalButtons: false, showLevelButtons: false }, []);
+  apply({ ...settings, showGlobalButtons: false, showLevelButtons: false, showStepButtons: false }, []);
   assert.equal(root.querySelectorAll(".tb-tools")[0].hidden, true);
   apply(settings, []);
   assert.deepEqual(root.querySelectorAll(".tb-tool"), tools);
   assert.deepEqual(root.querySelectorAll(".tb-tool-group"), groups);
   assert.equal(groups[0].hidden, false);
   assert.equal(groups[1].hidden, false);
+});
+
+function container() {
+  const doc = { createElement: tag => new TestElement(doc, tag) };
+  return doc.createElement("div");
+}
+
+function tree(source, settings = DEFAULT_SETTINGS) {
+  const el = container();
+  const saves = [];
+  const apply = renderBlock(source, el, ids => saves.push(ids));
+  apply(settings);
+  const folders = el.querySelectorAll(".tb-folder");
+  const tools = Object.fromEntries(el.querySelectorAll(".tb-tool").map(button => [button.title, button]));
+  const click = name => tools[name].fire("click");
+  const open = () => folders.flatMap((folder, i) => folder.getAttribute("aria-expanded") === "true" ? [i] : []);
+  return { el, folders, tools, click, open, saves, apply };
+}
+
+const design = `Design Concepts
+  Design in the SE context
+    Software design basics
+      Abstraction
+      Empty folder/
+    Design process
+      Requirements
+    Design principles
+      Modularity
+  Quality control
+    Reviews`;
+
+test("Next step and Previous step follow Design Concepts depth-first, saving and scrolling only to active rows", () => {
+  const { folders, tools, click, open, saves, apply } = tree(design);
+  const previous = tools["Previous step"], next = tools["Next step"];
+  assert.equal(previous.children[0].dataset.icon, "step-back");
+  assert.equal(next.children[0].dataset.icon, "step-forward");
+  assert.deepEqual(folders.map(f => f.querySelectorAll(".tb-name")[0].textContent), [
+    "Design Concepts", "Design in the SE context", "Software design basics", "Design process",
+    "Design principles", "Quality control"
+  ]);
+  const scrolled = [];
+  folders.forEach((folder, i) => {
+    folder.parentElement.scrollIntoView = options => scrolled.push([i, options]);
+  });
+  const states = [[], [0], [0, 1], [0, 1, 2], [0, 1, 3], [0, 1, 4], [0, 5]];
+  function check(index) {
+    assert.deepEqual(open(), states[index]);
+    assert.equal(previous.disabled, index === 0);
+    assert.equal(next.disabled, index === states.length - 1);
+    if (index) assert.deepEqual(scrolled.shift(), [index - 1, { block: "nearest" }]);
+    assert.deepEqual(scrolled, []);
+  }
+  check(0);
+  click("Previous step");
+  assert.equal(saves.length, 0);
+  for (let i = 1; i < states.length; i++) {
+    click("Next step");
+    check(i);
+    assert.equal(saves.at(-1).length, folders.length - states[i].length);
+  }
+  click("Next step");
+  assert.equal(saves.length, 6);
+  for (let i = states.length - 2; i >= 0; i--) {
+    click("Previous step");
+    check(i);
+  }
+  assert.equal(saves.length, 12);
+  apply(DEFAULT_SETTINGS, saves[4]);
+  assert.deepEqual(open(), [0, 1, 4]);
+  click("Next step");
+  check(6);
+});
+
+test("non-canonical sibling, hidden descendant and multi-root folds recover from current expansion state", () => {
+  const { folders, click, open, tools } = tree(design + "\nOther\n  File", { ...DEFAULT_SETTINGS, showLevelButtons: true });
+  click("Expand one level");
+  assert.deepEqual(open(), [0, 6]);
+  click("Next step");
+  assert.deepEqual(open(), [0, 1]);
+  folders[3].fire("click");
+  folders[5].fire("click");
+  assert.deepEqual(open(), [0, 1, 3, 5]);
+  click("Previous step");
+  assert.deepEqual(open(), [0, 1, 4]);
+  folders[1].fire("click");
+  assert.deepEqual(open(), [0, 4]);
+  click("Next step");
+  assert.deepEqual(open(), [0, 1]);
+  click("Expand all");
+  assert.equal(tools["Next step"].disabled, true);
+  click("Next step");
+  assert.deepEqual(open(), [0, 1, 2, 3, 4, 5, 6]);
+  click("Previous step");
+  assert.deepEqual(open(), [0, 5]);
+  click("Next step");
+  assert.deepEqual(open(), [6]);
+  assert.equal(tools["Next step"].disabled, true);
+  folders[5].fire("click");
+  click("Next step");
+  assert.deepEqual(open(), [0]);
+});
+
+test("step controls are disabled without branches, including empty directories", () => {
+  for (const source of ["", "empty/\nfile"]) {
+    const { tools } = tree(source);
+    assert.equal(tools["Previous step"].disabled, true);
+    assert.equal(tools["Next step"].disabled, true);
+  }
+});
+
+const groupKeys = ["showGlobalButtons", "showLevelButtons", "showStepButtons"];
+const buttonKeys = ["showExpandAll", "showCollapseAll", "showExpandLevel", "showCollapseLevel", "showStepPrev", "showStepNext"];
+const titles = ["Expand all", "Collapse all", "Expand one level", "Collapse one level", "Previous step", "Next step"];
+
+test("toolbar hides empty groups and shows dividers only between visible groups for all 512 settings combinations", () => {
+  const { el, apply } = tree(design);
+  const toolbar = el.querySelectorAll(".tb-tools")[0];
+  const groups = el.querySelectorAll(".tb-tool-group");
+  const controls = el.querySelectorAll(".tb-tool");
+  const dividers = el.querySelectorAll(".tb-divider");
+  assert.deepEqual(controls.map(c => c.getAttribute("aria-label")), titles);
+  const keys = [...groupKeys, ...buttonKeys];
+  assert.deepEqual(groupKeys.map(key => DEFAULT_SETTINGS[key]), [true, false, true]);
+  for (const key of buttonKeys) assert.equal(DEFAULT_SETTINGS[key], true);
+  for (let mask = 0; mask < 2 ** keys.length; mask++) {
+    const settings = Object.fromEntries(keys.map((key, i) => [key, !!(mask & (1 << i))]));
+    apply({ ...DEFAULT_SETTINGS, ...settings });
+    const visible = buttonKeys.map((key, i) => settings[key] && settings[groupKeys[Math.floor(i / 2)]]);
+    const nonempty = groupKeys.map((_, i) => visible[2 * i] || visible[2 * i + 1]);
+    assert.deepEqual(controls.map(c => !c.hidden), visible);
+    assert.deepEqual(groups.map(g => !g.hidden), nonempty);
+    assert.equal(toolbar.hidden, !visible.some(Boolean));
+    assert.deepEqual(dividers.map(d => !d.hidden), [nonempty[0] && nonempty[1], nonempty[2] && (nonempty[0] || nonempty[1])]);
+  }
+});
+
+test("legacy toolbar settings migrate without overriding explicit group choices or saved folds", async () => {
+  const collapsed = { note: ["root"] };
+  for (const [settings, expected] of [
+    [{ showToolbar: false }, [false, false, false]],
+    [{ showToolbar: false, showGlobalButtons: true, showStepButtons: true }, [true, false, true]],
+    [{ showToolbar: true, showLevelButtons: false }, [true, false, true]],
+    [{ showGlobalButtons: false, showLevelButtons: true }, [false, true, true]]
+  ]) {
+    const plugin = new TreeBlockPlugin();
+    plugin.loadData = async () => ({ settings, collapsed });
+    await plugin.onload();
+    assert.equal("showToolbar" in plugin.settings, false);
+    assert.deepEqual(groupKeys.map(key => plugin.settings[key]), expected);
+    for (const key of buttonKeys) assert.equal(plugin.settings[key], true);
+    assert.deepEqual(plugin.collapsed, collapsed);
+  }
+});
+
+test("settings tab toggles refresh every mounted toolbar, retain button choices and persist step state together", async () => {
+  const plugin = new TreeBlockPlugin();
+  plugin.loadData = async () => null;
+  const writes = [];
+  plugin.saveData = async data => writes.push(data);
+  await plugin.onload();
+  const blocks = [container(), container()];
+  blocks.forEach((el, i) => plugin.process(design, el, { sourcePath: `${i}.md`, addChild() {} }));
+  const tab = plugin.tab;
+  tab.display();
+  const row = name => tab.containerEl.rows.find(item => item.name === name);
+  assert.ok(row("Toolbar buttons").heading);
+  assert.equal(row("Level buttons").value, false);
+  assert.equal(row("Expand one level"), undefined);
+  assert.equal(row("Collapse one level"), undefined);
+  const checkVisible = expected => {
+    for (const el of blocks) {
+      assert.deepEqual(el.querySelectorAll(".tb-tool").filter(button => !button.hidden).map(button => button.title), expected);
+    }
+  };
+  checkVisible(["Expand all", "Collapse all", "Previous step", "Next step"]);
+  row("Level buttons").change(true);
+  checkVisible(titles);
+  assert.deepEqual(tab.containerEl.rows.filter(item => item.change).map(item => item.name), [
+    "Global buttons", ...titles.slice(0, 2), "Level buttons", ...titles.slice(2, 4), "Step buttons", ...titles.slice(4)
+  ]);
+  for (const name of titles) assert.equal(row(name).className, "tb-setting-sub");
+  blocks[0].querySelectorAll(".tb-tool")[5].fire("click");
+  row("Next step").change(false);
+  checkVisible(titles.slice(0, 5));
+  row("Step buttons").change(false);
+  assert.equal(row("Previous step"), undefined);
+  assert.equal(row("Next step"), undefined);
+  checkVisible(titles.slice(0, 4));
+  row("Step buttons").change(true);
+  assert.equal(row("Next step").value, false);
+  checkVisible(titles.slice(0, 5));
+  assert.deepEqual(blocks.map(el => el.querySelectorAll(".tb-folder")[0].getAttribute("aria-expanded")), ["true", "false"]);
+  assert.equal(writes.length, 0);
+  await plugin.onunload();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].settings.showStepNext, false);
+  assert.equal(Object.values(writes[0].collapsed)[0].length, 5);
 });
