@@ -446,6 +446,8 @@ class TestElement {
       }
     };
   }
+  get title() { return this.getAttribute("title") ?? ""; }
+  set title(value) { this.setAttribute("title", value); }
   get textContent() { return (this._text || "") + this.children.map(child => child.textContent).join(""); }
   set textContent(value) { this.replaceChildren(); this._text = value; }
   appendChild(child) { child.parentElement = this; this.children.push(child); return child; }
@@ -548,13 +550,63 @@ function container() {
   return doc.createElement("div");
 }
 
+test("tooltips use aria-label for icon controls and title only for truncated names", async t => {
+  const resets = [];
+  t.mock.method(global, "setTimeout", callback => { resets.push(callback); return resets.length; });
+  t.mock.method(global, "clearTimeout", () => {});
+  const el = container();
+  let denied = false;
+  el.ownerDocument.defaultView = { navigator: { clipboard: { writeText: async () => {
+    if (denied) throw new Error("Permission denied");
+  } } } };
+  const apply = renderBlock("**root**\n  file", el);
+  apply(DEFAULT_SETTINGS);
+  const controls = el.querySelectorAll(".tb-tool");
+  assert.deepEqual(controls.map(control => control.getAttribute("aria-label")), [
+    "Expand all", "Collapse all", "Expand one level", "Collapse one level", "Previous step", "Next step"
+  ]);
+  const copies = el.querySelectorAll(".tb-copy");
+  const labels = el.querySelectorAll(".tb-name");
+  const checkAttributes = () => {
+    for (const control of [...controls, ...copies]) assert.equal(control.getAttribute("title"), null);
+    for (const label of labels) assert.equal(label.getAttribute("aria-label"), null);
+    const walk = element => {
+      assert.ok(!(element.getAttribute("title") !== null && element.getAttribute("aria-label") !== null));
+      for (const child of element.children) walk(child);
+    };
+    walk(el);
+  };
+  for (const copy of copies) assert.equal(copy.getAttribute("aria-label"), "Copy path");
+  assert.deepEqual(labels.map(label => label.getAttribute("title")), ["root", "file"]);
+  checkAttributes();
+  for (const [failure, feedback, result] of [[false, "Copied", "success"], [true, "Copy failed", "error"]]) {
+    denied = failure;
+    copies[0].fire("click");
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(copies[0].getAttribute("aria-label"), feedback);
+    assert.equal(copies[0].dataset.result, result);
+    checkAttributes();
+    resets.at(-1)();
+    assert.equal(copies[0].getAttribute("aria-label"), "Copy path");
+    assert.equal(copies[0].dataset.result, undefined);
+    checkAttributes();
+  }
+  apply({ ...DEFAULT_SETTINGS, lineOverflow: "wrap" });
+  for (const label of labels) assert.equal(label.getAttribute("title"), null);
+  checkAttributes();
+  apply({ ...DEFAULT_SETTINGS, formatMarkdown: false });
+  assert.deepEqual(labels.map(label => label.getAttribute("title")), ["**root**", "file"]);
+  checkAttributes();
+});
+
 function tree(source, settings = DEFAULT_SETTINGS) {
   const el = container();
   const saves = [];
   const apply = renderBlock(source, el, ids => saves.push(ids));
   apply(settings);
   const folders = el.querySelectorAll(".tb-folder");
-  const tools = Object.fromEntries(el.querySelectorAll(".tb-tool").map(button => [button.title, button]));
+  const tools = Object.fromEntries(el.querySelectorAll(".tb-tool").map(button => [button.getAttribute("aria-label"), button]));
   const click = name => tools[name].fire("click");
   const open = () => folders.flatMap((folder, i) => folder.getAttribute("aria-expanded") === "true" ? [i] : []);
   return { el, folders, tools, click, open, saves, apply };
@@ -918,7 +970,7 @@ test("settings tab toggles refresh every mounted toolbar, retain button choices 
   assert.equal(row("Collapse one level"), undefined);
   const checkVisible = expected => {
     for (const el of blocks) {
-      assert.deepEqual(el.querySelectorAll(".tb-tool").filter(button => !button.hidden).map(button => button.title), expected);
+      assert.deepEqual(el.querySelectorAll(".tb-tool").filter(button => !button.hidden).map(button => button.getAttribute("aria-label")), expected);
     }
   };
   checkVisible(["Expand all", "Collapse all", "Previous step", "Next step"]);

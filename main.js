@@ -177,15 +177,14 @@ function addCopyButton(row, getPath, actions) {
     const ok = await copyPath(row.ownerDocument, getPath());
     clearTimeout(reset);
     setIcon(symbol, ok ? "check" : "x");
-    copy.title = ok ? "Copied" : "Copy failed";
+    copy.setAttribute("aria-label", ok ? "Copied" : "Copy failed");
     copy.dataset.result = ok ? "success" : "error";
     reset = setTimeout(() => {
       setIcon(symbol, "copy");
-      copy.title = "Copy path";
+      copy.setAttribute("aria-label", "Copy path");
       delete copy.dataset.result;
     }, 1200);
   }, actions);
-  copy.title = "Copy path";
   copy.setAttribute("aria-label", "Copy path");
   const symbol = icon(copy, "tb-symbol", "copy");
   append(copy, "span", "tb-copy-label", "Copy path");
@@ -344,7 +343,6 @@ function renderBlock(source, el, saveCollapsed) {
     const divider = index ? append(group, "span", "tb-divider") : null;
     for (const item of buttons) {
       const control = button(group, "tb-tool", commands[item.key], actions);
-      control.title = item.name;
       control.setAttribute("aria-label", item.name);
       icon(control, "tb-symbol", item.icon);
       controls[item.key] = control;
