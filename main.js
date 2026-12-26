@@ -306,7 +306,10 @@ function renderBlock(source, el, saveCollapsed) {
 
   function changed() {
     updateTools();
-    saveCollapsed(folders.filter(f => f.group.hidden).map(f => f.id));
+    saveCollapsed({
+      open: folders.filter(f => !f.group.hidden).map(f => f.id),
+      closed: folders.filter(f => f.group.hidden).map(f => f.id)
+    });
   }
 
   function fold(targets, expand) {
@@ -457,9 +460,20 @@ function renderBlock(source, el, saveCollapsed) {
     }
     tools.hidden = !hasTools;
     stepAnchor = null;
-    const collapsed = Array.isArray(saved) ? new Set(saved) : null;
-    for (const folder of folders) {
-      setExpanded(folder, collapsed ? !collapsed.has(folder.id) : settings.defaultExpanded);
+    if (saved && !Array.isArray(saved)) {
+      const open = new Set(saved.open || []);
+      const closed = new Set(saved.closed || []);
+      for (const folder of folders) {
+        setExpanded(folder, open.has(folder.id) ? true : closed.has(folder.id) ? false : settings.defaultExpanded);
+      }
+    } else if (Array.isArray(saved)) {
+      const collapsed = new Set(saved);
+      const matches = collapsed.size === 0 || folders.some(folder => collapsed.has(folder.id));
+      for (const folder of folders) {
+        setExpanded(folder, matches ? !collapsed.has(folder.id) : settings.defaultExpanded);
+      }
+    } else {
+      for (const folder of folders) setExpanded(folder, settings.defaultExpanded);
     }
     updateTools();
   };
@@ -569,9 +583,8 @@ module.exports = class TreeBlockPlugin extends Plugin {
 
   process(source, el, ctx) {
     const key = blockKey(ctx, el, source);
-    const apply = renderBlock(source, el, ids => {
-      // An empty list explicitly means all expanded, even if the default changes.
-      this.collapsed[key] = ids;
+    const apply = renderBlock(source, el, state => {
+      this.collapsed[key] = state;
       this.save();
     });
     const refresh = () => apply(this.settings, this.collapsed[key]);

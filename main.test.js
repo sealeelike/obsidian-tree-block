@@ -560,6 +560,72 @@ function tree(source, settings = DEFAULT_SETTINGS) {
   return { el, folders, tools, click, open, saves, apply };
 }
 
+test("saved open and closed folders preserve untouched folders while added and renamed folders use the default", () => {
+  const original = tree("kept\n  leaf\nrenamed\n  leaf\nclosed\n  leaf");
+  original.folders[0].fire("click");
+  original.folders[1].fire("click");
+  const saved = original.saves.at(-1);
+  assert.equal(saved.open.length, 2);
+  assert.equal(saved.closed.length, 1);
+  const edited = tree("added\n  leaf\nkept\n  leaf\nnew name\n  leaf\nclosed\n  leaf");
+  edited.apply(DEFAULT_SETTINGS, saved);
+  assert.deepEqual(edited.open(), [1]);
+  const reloaded = tree("kept\n  leaf\nrenamed\n  leaf\nclosed\n  leaf");
+  reloaded.apply(DEFAULT_SETTINGS, saved);
+  assert.deepEqual(reloaded.open(), [0, 1]);
+});
+
+test("new blocks at a stale block key use defaultExpanded for new and legacy saved states", async () => {
+  const ctx = { sourcePath: "note.md", getSectionInfo: () => ({ lineStart: 0, text: "```dir\nnew\n  leaf\n```" }), addChild() {} };
+  const source = "new\n  leaf\nother\n  leaf";
+  const key = blockKey(ctx, container(), source);
+  for (const saved of [{ open: ["old"], closed: [] }, ["old"]]) {
+    const plugin = new TreeBlockPlugin();
+    plugin.loadData = async () => ({ settings: { defaultExpanded: false }, collapsed: { [key]: saved } });
+    await plugin.onload();
+    const el = container();
+    plugin.process(source, el, ctx);
+    assert.deepEqual(el.querySelectorAll(".tb-folder").map(folder => folder.getAttribute("aria-expanded")), ["false", "false"]);
+    await plugin.onunload();
+  }
+});
+
+test("Expand all and Collapse all persist every folder against the opposite default", () => {
+  for (const defaultExpanded of [false, true]) {
+    const settings = { ...DEFAULT_SETTINGS, defaultExpanded };
+    const current = tree(design, settings);
+    current.click(defaultExpanded ? "Collapse all" : "Expand all");
+    const saved = current.saves.at(-1);
+    assert.equal(saved.open.length, defaultExpanded ? 0 : current.folders.length);
+    assert.equal(saved.closed.length, defaultExpanded ? current.folders.length : 0);
+    const reloaded = tree(design, settings);
+    reloaded.apply(settings, saved);
+    assert.deepEqual(reloaded.open(), defaultExpanded ? [] : current.folders.map((_, i) => i));
+  }
+});
+
+test("legacy matching collapsed arrays restore closed and implicitly open folders", () => {
+  const original = tree(design, { ...DEFAULT_SETTINGS, defaultExpanded: true });
+  original.folders[1].fire("click");
+  const legacy = original.saves.at(-1).closed;
+  assert.equal(legacy.length, 1);
+  const reloaded = tree(design);
+  reloaded.apply(DEFAULT_SETTINGS, legacy);
+  assert.deepEqual(reloaded.open(), [0, 2, 3, 4, 5]);
+  reloaded.apply(DEFAULT_SETTINGS, []);
+  assert.deepEqual(reloaded.open(), [0, 1, 2, 3, 4, 5]);
+});
+
+test("styles use MathJax class selectors and no custom-element type selectors", () => {
+  const css = fs.readFileSync(path.join(__dirname, "styles.css"), "utf8");
+  assert.ok(css.includes('.tb-root .tb-name .tb-math .MathJax {'));
+  assert.ok(css.includes('.tb-root .tb-name .tb-math[data-math-display="true"] .MathJax {'));
+  const selectors = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/[^{}]+(?=\{)/g);
+  for (const selector of selectors.filter(selector => !selector.trimStart().startsWith("@"))) {
+    assert.doesNotMatch(selector, /(?:^|[\s>+~,(])[a-z][a-z0-9]*-[a-z0-9-]+/i);
+  }
+});
+
 const design = `Design Concepts
   Design in the SE context
     Software design basics
@@ -599,7 +665,8 @@ test("Next step and Previous step follow Design Concepts depth-first, saving and
   for (let i = 1; i < states.length; i++) {
     click("Next step");
     check(i);
-    assert.equal(saves.at(-1).length, folders.length - states[i].length);
+    assert.equal(saves.at(-1).closed.length, folders.length - states[i].length);
+    assert.equal(saves.at(-1).open.length, states[i].length);
   }
   click("Next step");
   assert.equal(saves.length, 6);
@@ -632,7 +699,8 @@ test("step focus follows Next/Previous step and clears at all-collapsed without 
   click("Previous step");
   assert.deepEqual(focused(), []);
   assert.ok(groups.every(group => group.hidden));
-  assert.ok(saves.every(ids => Array.isArray(ids) && ids.every(id => typeof id === "string" && !id.includes("tb-step-focus"))));
+  assert.ok(saves.every(state => Object.keys(state).sort().join() === "closed,open" &&
+    [...state.open, ...state.closed].every(id => typeof id === "string" && !id.includes("tb-step-focus"))));
 });
 
 test("all non-step fold actions clear step focus, including manual nested-icon toggles", () => {
@@ -884,5 +952,6 @@ test("settings tab toggles refresh every mounted toolbar, retain button choices 
   await plugin.onunload();
   assert.equal(writes.length, 1);
   assert.equal(writes[0].settings.showStepNext, false);
-  assert.equal(Object.values(writes[0].collapsed)[0].length, 5);
+  assert.equal(Object.values(writes[0].collapsed)[0].closed.length, 5);
+  assert.equal(Object.values(writes[0].collapsed)[0].open.length, 1);
 });
